@@ -1,0 +1,94 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import SnowHero from '@/components/SnowHero.astro';
+import StreetlampStage from '@/components/StreetlampStage.astro';
+---
+
+<BaseLayout chromeLess noTopPad>
+  <!-- Page 1: Seamless 3D Snowfall + Mouse Flashlight (zero text) -->
+  <SnowHero />
+
+  <!-- Page 2: Pure Text-Free Layout Skeleton (Left) + Realistic Warm Streetlamp (Right) -->
+  <section id="content" class="page-two" aria-label="布局骨架">
+    <div class="wrap">
+      <div class="grid-12 page-two-grid">
+        <div class="content-col">
+          <!-- Clean text-free structural blocks ready for future layout refinement -->
+          <div class="skeleton-section">
+            <div class="skeleton-bar"></div>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+          </div>
+
+          <div class="skeleton-section">
+            <div class="skeleton-bar"></div>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+            <div class="skeleton-row"></div>
+          </div>
+        </div>
+
+        <div class="lamp-col">
+          <StreetlampStage />
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-two {
+    position: relative;
+    z-index: 6;
+    background: transparent;
+    min-height: 115svh;
+    padding-top: clamp(72px, 9vh, 112px);
+    padding-bottom: clamp(72px, 9vh, 112px);
+    overflow: visible;
+  }
+
+  .page-two-grid {
+    align-items: start;
+  }
+
+  .content-col {
+    grid-column: 1 / 8;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(56px, 7vw, 96px);
+    padding-top: clamp(24px, 4vh, 52px);
+  }
+
+  .lamp-col {
+    grid-column: 8 / -1;
+    margin-right: calc(var(--gutter) * -1);
+  }
+
+  .skeleton-section {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .skeleton-bar {
+    height: 1px;
+    background: rgba(255, 255, 255, 0.09);
+    margin-bottom: 24px;
+  }
+
+  .skeleton-row {
+    height: 76px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  }
+
+  @media (max-width: 960px) {
+    .content-col,
+    .lamp-col {
+      grid-column: 1 / -1;
+    }
+
+    .lamp-col {
+      order: -1;
+    }
+  }
+</style>

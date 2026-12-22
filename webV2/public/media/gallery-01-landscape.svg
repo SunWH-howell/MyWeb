@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1050" fill="none">
+  <rect width="1600" height="1050" fill="#0E0E10"/>
+  <rect x="90" y="90" width="1420" height="870" fill="#131316" stroke="#2B2B30" stroke-width="1.5"/>
+  <line x1="90" y1="525" x2="1510" y2="525" stroke="#26262B" stroke-width="1"/>
+  <line x1="800" y1="90" x2="800" y2="960" stroke="#26262B" stroke-width="1"/>
+  <circle cx="800" cy="525" r="240" stroke="#F3F1EA" stroke-opacity="0.82" stroke-width="2"/>
+  <circle cx="800" cy="525" r="140" stroke="#F6D51E" stroke-width="2"/>
+  <line x1="560" y1="765" x2="1040" y2="285" stroke="#F6D51E" stroke-opacity="0.55" stroke-width="1.5"/>
+  <text x="128" y="142" fill="#9D9B93" font-family="monospace" font-size="18" letter-spacing="4">PLATE 01 // RADIAL GEOMETRY</text>
+  <text x="128" y="924" fill="#9D9B93" font-family="monospace" font-size="16">1600 × 1050 / SHANGHAI ARCHIVE</text>
+</svg>

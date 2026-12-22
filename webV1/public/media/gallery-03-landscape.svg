@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1050" fill="none">
+  <rect width="1600" height="1050" fill="#0B0B0D"/>
+  <rect x="110" y="120" width="1380" height="810" fill="#121215" stroke="#2A2A30" stroke-width="1.5"/>
+  <rect x="190" y="220" width="360" height="610" fill="#18181D" stroke="#303038"/>
+  <rect x="590" y="220" width="360" height="610" fill="#18181D" stroke="#F6D51E" stroke-width="2"/>
+  <rect x="990" y="220" width="360" height="610" fill="#18181D" stroke="#303038"/>
+  <path d="M230 740L490 360M630 740L890 360M1030 740L1290 360" stroke="#F3F1EA" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="770" cy="525" r="78" fill="#F6D51E" fill-opacity="0.16" stroke="#F6D51E" stroke-width="2"/>
+  <text x="190" y="182" fill="#9D9B93" font-family="monospace" font-size="18" letter-spacing="3">PLATE 03 // TRIPTYCH SYSTEM</text>
+</svg>

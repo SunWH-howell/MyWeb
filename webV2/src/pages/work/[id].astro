@@ -1,0 +1,214 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+
+export async function getStaticPaths() {
+  const works = await getCollection('work');
+  const sorted = [...works].sort((a, b) => a.data.order - b.data.order);
+
+  return sorted.map((work, idx) => ({
+    params: { id: work.id },
+    props: {
+      work,
+      nextWork: sorted[(idx + 1) % sorted.length] ?? null,
+    },
+  }));
+}
+
+const { work, nextWork } = Astro.props;
+const { Content } = await render(work);
+---
+
+<BaseLayout title={work.data.title} description={work.data.summary}>
+  <article class="wrap-gallery work-detail">
+    <div class="work-back-row">
+      <a href="/work" class="work-back">← 返回作品集</a>
+      <span class="work-year">PROJECT // {work.data.year}</span>
+    </div>
+
+    <header class="work-header">
+      <h1 class="work-title">{work.data.title}</h1>
+      <p class="work-summary">{work.data.summary}</p>
+
+      <dl class="work-meta-grid">
+        <div class="meta-cell">
+          <dt>YEAR</dt>
+          <dd>{work.data.year}</dd>
+        </div>
+        <div class="meta-cell">
+          <dt>ROLE</dt>
+          <dd>{work.data.role}</dd>
+        </div>
+        <div class="meta-cell meta-stack">
+          <dt>STACK</dt>
+          <dd>{work.data.stack.join(' · ')}</dd>
+        </div>
+        <div class="meta-cell">
+          <dt>LINKS</dt>
+          <dd class="meta-links">
+            {work.data.liveUrl && (
+              <a href={work.data.liveUrl} target="_blank" rel="noreferrer" class="cta-link">
+                Live ↗
+              </a>
+            )}
+            {work.data.repoUrl && (
+              <a href={work.data.repoUrl} target="_blank" rel="noreferrer" class="cta-link">
+                GitHub ↗
+              </a>
+            )}
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    <!-- Pedro-style 688px single-column visual feed -->
+    {
+      work.data.gallery.length > 0 && (
+        <section class="work-gallery pedro-feed" aria-label="项目视觉切片">
+          {work.data.gallery.map((shot) => (
+            <figure
+              class:list={['pedro-item', { 'is-portrait': shot.orientation === 'portrait' }]}
+            >
+              <img src={shot.src} alt={shot.alt} loading="eager" />
+              {shot.caption && <figcaption class="pedro-caption">{shot.caption}</figcaption>}
+            </figure>
+          ))}
+        </section>
+      )
+    }
+
+    <section class="prose work-prose">
+      <Content />
+    </section>
+
+    {
+      nextWork && nextWork.id !== work.id && (
+        <div class="work-next">
+          <span class="next-label">NEXT PROJECT</span>
+          <a href={`/work/${nextWork.id}`} class="next-link">
+            {nextWork.data.title} →
+          </a>
+        </div>
+      )
+    }
+  </article>
+</BaseLayout>
+
+<style>
+  .work-detail {
+    padding-top: clamp(24px, 4vw, 52px);
+  }
+
+  .work-back-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+
+  .work-back {
+    color: var(--ink);
+  }
+
+  .work-back:hover {
+    color: var(--accent);
+  }
+
+  .work-header {
+    padding-block: 28px 24px;
+  }
+
+  .work-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(2.1rem, 4.5vw, 3.3rem);
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+  }
+
+  .work-summary {
+    margin: 16px 0 28px;
+    font-size: 1.05rem;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  .work-meta-grid {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--rule);
+  }
+
+  .meta-cell {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .meta-cell dt {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .meta-cell dd {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--ink);
+  }
+
+  .meta-links {
+    display: flex;
+    gap: 16px;
+  }
+
+  .work-gallery {
+    margin-top: 24px;
+  }
+
+  .work-prose {
+    margin-top: 40px;
+    padding-top: 28px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .work-next {
+    margin-top: 52px;
+    padding-top: 24px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .next-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .next-link {
+    font-size: 1.25rem;
+    font-weight: 500;
+  }
+
+  .next-link:hover {
+    color: var(--accent);
+  }
+
+  @media (max-width: 640px) {
+    .work-meta-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

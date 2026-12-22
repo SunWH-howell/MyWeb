@@ -1,0 +1,75 @@
+---
+title: '零第三方依赖实现无障碍 ⌘K 命令面板'
+number: '02'
+description: '基于原生 HTML <dialog> 元素与不到 120 行 TypeScript，为个人站提供毫秒级全站检索、键盘导航与主题切换。'
+tldr:
+  - '利用浏览器原生 <dialog>.showModal() 自动获得顶层渲染、背景惰性隔离（inert）与 Esc 关闭行为。'
+  - '将所有页面、作品集与文章数据在构建期序列化进组件，客户端只需纯内存过滤即可达到 0ms 响应。'
+  - '完整支持 ArrowUp / ArrowDown 循环高亮、scrollIntoView 与 Enter 直达执行。'
+pubDate: 2026-08-09
+tags: ['TypeScript', 'UI', 'A11y']
+featured: true
+---
+
+## 为什么选择原生 `<dialog>` 而不是引入组件库
+
+对于一个个人站而言，仅仅为了一个 `⌘K` 全局跳转框去引入整套 React 运行时和第三方命令面板库，往往得不偿失。现代浏览器已经原生支持 `<dialog>` 的模态模式（`showModal()`），免费附带了三项原本需要手写大量代码才能补齐的能力：
+
+1. 自动渲染在浏览器 Top Layer，无视任何 `z-index` 层叠上下文冲突；
+2. 模态打开时，弹窗之外的页面区域自动变成 `inert`，屏幕阅读器和 Tab 键不会穿透到背景；
+3. 原生支持 `::backdrop` 遮罩样式与 `cancel`（`Esc`）事件。
+
+## 构建期索引数据生成
+
+在 Astro 组件的 Frontmatter 中，我们可以直接读取 `writing` 和 `work` 集合，拼装出统一格式的检索项：
+
+```ts
+export interface CommandItem {
+  group: 'Pages' | 'Work' | 'Writing' | 'Theme';
+  title: string;
+  subtitle: string;
+  href?: string;
+  action?: 'theme-dark' | 'theme-light';
+  keywords: string;
+}
+```
+
+因为数据在服务端构建时就已经注入 HTML，用户输入关键词时不需要发任何网络请求，也不需要维护后端搜索索引。
+
+## 键盘导航与循环选中逻辑
+
+命令面板最核心的手感来自键盘操作流畅度。每次输入变更重新过滤列表后，都应当把激活下标重置为 `0`，并在按下方向键时做取模循环：
+
+```ts
+function moveSelection(visibleItems: HTMLElement[], current: number, delta: 1 | -1): number {
+  if (visibleItems.length === 0) return -1;
+  const next = (current + delta + visibleItems.length) % visibleItems.length;
+
+  visibleItems.forEach((el, index) => {
+    const active = index === next;
+    el.setAttribute('aria-selected', String(active));
+    el.classList.toggle('is-highlighted', active);
+    if (active) {
+      el.scrollIntoView({ block: 'nearest' });
+    }
+  });
+
+  return next;
+}
+```
+
+### 处理输入法组合态（IME）
+
+中文输入法用户按回车确认拼音候选词时，会触发 `keydown`。如果不检查 `event.isComposing`，按下回车确认中文的瞬间就会误触打开当前高亮条目：
+
+```ts
+inputEl.addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    executeHighlighted();
+  }
+});
+```
+
+加上这一行判断，中文检索体验就与桌面端原生工具完全一致了。

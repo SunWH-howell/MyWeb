@@ -1,0 +1,465 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/site.config';
+
+const [allWorks, allPosts] = await Promise.all([
+  getCollection('work'),
+  getCollection('writing', ({ data }) => !data.draft),
+]);
+
+const works = [...allWorks].sort((a, b) => a.data.order - b.data.order);
+const posts = [...allPosts].sort(
+  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
+);
+
+const initialWork = works[0];
+const initialPost = posts[0];
+
+function formatShortDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  return `${y}.${m}`;
+}
+---
+
+<BaseLayout>
+  <!-- Hero Section: Peter 7/5 Asymmetric Split -->
+  <section class="wrap hero-section">
+    <div class="grid-12 hero-grid">
+      <div class="hero-copy">
+        <p class="hero-eyebrow">{siteConfig.heroEyebrow}</p>
+        <h1 class="hero-title">{siteConfig.heroHeadline}</h1>
+        <p class="hero-lead">{siteConfig.heroLead}</p>
+        <div class="hero-actions">
+          <a href="/work" class="cta-link">精选作品 →</a>
+          <a href="/writing" class="cta-link">技术文章 →</a>
+        </div>
+      </div>
+
+      {
+        initialWork && (
+          <aside class="hero-feature" aria-label="代表作焦点">
+            <a href={`/work/${initialWork.id}`} class="feature-card">
+              <div class="feature-head">
+                <span>FEATURED WORK</span>
+                <span>{initialWork.data.year}</span>
+              </div>
+              <div class="feature-media">
+                <img src={initialWork.data.cover} alt={initialWork.data.title} loading="eager" />
+              </div>
+              <div class="feature-foot">
+                <span class="feature-title">{initialWork.data.title}</span>
+                <span class="feature-role">{initialWork.data.role}</span>
+              </div>
+            </a>
+          </aside>
+        )
+      }
+    </div>
+  </section>
+
+  <!-- Selected Work: 7/5 Split Hairline Index + Sticky Stage -->
+  <section class="wrap split-section" aria-labelledby="selected-work-heading">
+    <div class="section-head">
+      <h2 id="selected-work-heading" class="section-title">精选作品 / Selected Work</h2>
+      <span class="section-meta">{String(works.length).padStart(2, '0')} PROJECTS</span>
+    </div>
+
+    <div class="grid-12 split-grid" data-preview-scope="work">
+      <div class="split-list">
+        <div class="hairline-list">
+          {
+            works.map((item, idx) => (
+              <a
+                href={`/work/${item.id}`}
+                class:list={['hairline-row', { 'is-active': idx === 0 }]}
+                data-preview-trigger
+                data-title={item.data.title}
+                data-meta={`${item.data.year} · ${item.data.role}`}
+                data-summary={item.data.summary}
+                data-image={item.data.cover}
+                data-tags={item.data.stack.join(' / ')}
+              >
+                <span class="hairline-date">{item.data.year}</span>
+                <span class="hairline-main">
+                  <span class="hairline-title">{item.data.title}</span>
+                  <span class="hairline-sub">{item.data.role}</span>
+                </span>
+                <span class="hairline-tags">
+                  {item.data.stack.slice(0, 2).map((tech) => (
+                    <span class="tag-chip">{tech}</span>
+                  ))}
+                </span>
+              </a>
+            ))
+          }
+        </div>
+        <div class="split-more">
+          <a href="/work" class="cta-link">查看全部作品集 ({works.length}) →</a>
+        </div>
+      </div>
+
+      {
+        initialWork && (
+          <aside class="split-stage" aria-live="polite">
+            <div class="stage-card" data-preview-panel="work">
+              <div class="stage-meta" data-stage-meta>
+                {initialWork.data.year} · {initialWork.data.role}
+              </div>
+              <div class="stage-media">
+                <img
+                  src={initialWork.data.cover}
+                  alt={initialWork.data.title}
+                  data-stage-img
+                  loading="lazy"
+                />
+              </div>
+              <h3 class="stage-title" data-stage-title>{initialWork.data.title}</h3>
+              <p class="stage-summary" data-stage-summary>{initialWork.data.summary}</p>
+              <div class="stage-stack" data-stage-tags>{initialWork.data.stack.join(' / ')}</div>
+            </div>
+          </aside>
+        )
+      }
+    </div>
+  </section>
+
+  <!-- Recent Writing: 7/5 Split Hairline Index + Sticky TL;DR Stage -->
+  <section class="wrap split-section" aria-labelledby="recent-writing-heading">
+    <div class="section-head">
+      <h2 id="recent-writing-heading" class="section-title">技术文章 / Recent Writing</h2>
+      <span class="section-meta">{String(posts.length).padStart(2, '0')} ARTICLES</span>
+    </div>
+
+    <div class="grid-12 split-grid" data-preview-scope="writing">
+      <div class="split-list">
+        <div class="hairline-list">
+          {
+            posts.map((post, idx) => (
+              <a
+                href={`/writing/${post.id}`}
+                class:list={['hairline-row', { 'is-active': idx === 0 }]}
+                data-preview-trigger
+                data-title={post.data.title}
+                data-meta={`WRITING // N°${post.data.number} · ${formatShortDate(post.data.pubDate)}`}
+                data-summary={post.data.description}
+                data-tldr={JSON.stringify(post.data.tldr)}
+                data-tags={post.data.tags.join(' / ')}
+              >
+                <span class="hairline-date">{formatShortDate(post.data.pubDate)}</span>
+                <span class="hairline-main">
+                  <span class="hairline-title">{post.data.title}</span>
+                  <span class="hairline-sub">{post.data.description}</span>
+                </span>
+                <span class="hairline-tags">
+                  {post.data.tags.slice(0, 2).map((tag) => (
+                    <span class="tag-chip">{tag}</span>
+                  ))}
+                </span>
+              </a>
+            ))
+          }
+        </div>
+        <div class="split-more">
+          <a href="/writing" class="cta-link">进入完整技术文章索引 ({posts.length}) →</a>
+        </div>
+      </div>
+
+      {
+        initialPost && (
+          <aside class="split-stage" aria-live="polite">
+            <div class="stage-card" data-preview-panel="writing">
+              <div class="stage-meta" data-stage-meta>
+                WRITING // N°{initialPost.data.number} · {formatShortDate(initialPost.data.pubDate)}
+              </div>
+              <h3 class="stage-title" data-stage-title>{initialPost.data.title}</h3>
+              <p class="stage-summary" data-stage-summary>{initialPost.data.description}</p>
+              <div class="stage-tldr">
+                <div class="stage-tldr-label">TL;DR</div>
+                <ul class="stage-tldr-list" data-stage-tldr>
+                  {initialPost.data.tldr.map((bullet) => (
+                    <li>{bullet}</li>
+                  ))}
+                </ul>
+              </div>
+              <div class="stage-stack" data-stage-tags>{initialPost.data.tags.join(' / ')}</div>
+            </div>
+          </aside>
+        )
+      }
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .hero-section {
+    padding-top: clamp(24px, 4vw, 56px);
+    padding-bottom: clamp(48px, 7vw, 96px);
+  }
+
+  .hero-grid {
+    align-items: end;
+    row-gap: 32px;
+  }
+
+  .hero-copy {
+    grid-column: 1 / 8;
+  }
+
+  .hero-eyebrow {
+    margin: 0 0 18px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+
+  .hero-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(3rem, 7vw, 6.2rem);
+    font-weight: 400;
+    line-height: 0.94;
+    letter-spacing: -0.025em;
+    white-space: pre-line;
+  }
+
+  .hero-lead {
+    margin: 24px 0 28px;
+    max-width: 52ch;
+    font-size: clamp(1rem, 1.25vw, 1.15rem);
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+
+  .hero-feature {
+    grid-column: 8 / -1;
+  }
+
+  .feature-card {
+    display: block;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 14px;
+    transition: border-color 0.18s ease;
+  }
+
+  .feature-card:hover {
+    border-color: var(--accent);
+  }
+
+  .feature-head,
+  .feature-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .feature-head {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    margin-bottom: 10px;
+  }
+
+  .feature-media {
+    border: 1px solid var(--rule);
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .feature-media img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+  }
+
+  .feature-foot {
+    margin-top: 12px;
+  }
+
+  .feature-title {
+    font-size: 0.94rem;
+    font-weight: 500;
+  }
+
+  .feature-role {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .split-section {
+    margin-top: clamp(28px, 4vw, 56px);
+  }
+
+  .split-grid {
+    align-items: start;
+    row-gap: 28px;
+  }
+
+  .split-list {
+    grid-column: 1 / 8;
+  }
+
+  .split-more {
+    margin-top: 22px;
+  }
+
+  .split-stage {
+    grid-column: 8 / -1;
+    position: sticky;
+    top: 86px;
+  }
+
+  .stage-card {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 18px;
+  }
+
+  .stage-meta {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.05em;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  .stage-media {
+    border: 1px solid var(--rule);
+    margin-bottom: 14px;
+    background: var(--bg);
+  }
+
+  .stage-media img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+  }
+
+  .stage-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+
+  .stage-summary {
+    margin: 10px 0 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.58;
+  }
+
+  .stage-tldr {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .stage-tldr-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+
+  .stage-tldr-list {
+    margin: 0;
+    padding-left: 1.15em;
+    font-size: 0.86rem;
+    color: var(--ink);
+    line-height: 1.55;
+  }
+
+  .stage-tldr-list li {
+    margin-bottom: 6px;
+  }
+
+  .stage-stack {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  @media (max-width: 960px) {
+    .hero-copy,
+    .hero-feature,
+    .split-list,
+    .split-stage {
+      grid-column: 1 / -1;
+    }
+
+    .split-stage {
+      position: static;
+    }
+  }
+</style>
+
+<script>
+  function bindPreviewScopes() {
+    document.querySelectorAll<HTMLElement>('[data-preview-scope]').forEach((scope) => {
+      const panel = scope.querySelector<HTMLElement>('[data-preview-panel]');
+      if (!panel) return;
+
+      const triggers = Array.from(scope.querySelectorAll<HTMLAnchorElement>('[data-preview-trigger]'));
+      const metaEl = panel.querySelector<HTMLElement>('[data-stage-meta]');
+      const titleEl = panel.querySelector<HTMLElement>('[data-stage-title]');
+      const summaryEl = panel.querySelector<HTMLElement>('[data-stage-summary]');
+      const tagsEl = panel.querySelector<HTMLElement>('[data-stage-tags]');
+      const imgEl = panel.querySelector<HTMLImageElement>('[data-stage-img]');
+      const tldrEl = panel.querySelector<HTMLUListElement>('[data-stage-tldr]');
+
+      const activate = (row: HTMLAnchorElement) => {
+        triggers.forEach((t) => t.classList.toggle('is-active', t === row));
+
+        if (metaEl && row.dataset.meta) metaEl.textContent = row.dataset.meta;
+        if (titleEl && row.dataset.title) titleEl.textContent = row.dataset.title;
+        if (summaryEl && row.dataset.summary) summaryEl.textContent = row.dataset.summary;
+        if (tagsEl && row.dataset.tags) tagsEl.textContent = row.dataset.tags;
+
+        if (imgEl && row.dataset.image) {
+          imgEl.src = row.dataset.image;
+          imgEl.alt = row.dataset.title ?? '';
+        }
+
+        if (tldrEl && row.dataset.tldr) {
+          try {
+            const points = JSON.parse(row.dataset.tldr) as string[];
+            tldrEl.replaceChildren(
+              ...points.map((point) => {
+                const li = document.createElement('li');
+                li.textContent = point;
+                return li;
+              }),
+            );
+          } catch {
+            // Ignore malformed JSON
+          }
+        }
+      };
+
+      triggers.forEach((row) => {
+        row.onmouseenter = () => activate(row);
+        row.onfocus = () => activate(row);
+      });
+    });
+  }
+
+  document.addEventListener('astro:page-load', bindPreviewScopes);
+</script>

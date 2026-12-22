@@ -1,0 +1,246 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+
+const allPosts = await getCollection('writing', ({ data }) => !data.draft);
+const posts = [...allPosts].sort(
+  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
+);
+
+const uniqueTags = Array.from(
+  new Set(posts.flatMap((post) => post.data.tags)),
+).sort((a, b) => a.localeCompare(b));
+
+const postsByYear = new Map<number, typeof posts>();
+for (const post of posts) {
+  const year = post.data.pubDate.getFullYear();
+  const list = postsByYear.get(year) ?? [];
+  list.push(post);
+  postsByYear.set(year, list);
+}
+
+const yearGroups = Array.from(postsByYear.entries()).sort(([a], [b]) => b - a);
+
+function formatMonthDay(date: Date): string {
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${m}.${d}`;
+}
+---
+
+<BaseLayout title="技术文章 / Writing" description="按年份归档的技术长文与工程随笔索引。">
+  <section class="wrap page-intro">
+    <div class="section-head">
+      <div>
+        <p class="page-eyebrow">INDEX // WRITING ARCHIVE</p>
+        <h1 class="page-title">技术文章</h1>
+      </div>
+      <span class="section-meta" data-visible-count>
+        {String(posts.length).padStart(2, '0')} ARTICLES
+      </span>
+    </div>
+
+    <div class="tag-toolbar" role="toolbar" aria-label="按技术标签筛选文章">
+      <button type="button" class="filter-btn is-selected" data-tag-filter="ALL">
+        ALL ({posts.length})
+      </button>
+      {
+        uniqueTags.map((tag) => (
+          <button type="button" class="filter-btn" data-tag-filter={tag}>
+            {tag}
+          </button>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="wrap year-archive">
+    {
+      yearGroups.map(([year, yearPosts]) => (
+        <div class="grid-12 year-block" data-year-block>
+          <div class="year-col">
+            <span class="year-numeral">{year}</span>
+          </div>
+
+          <div class="rows-col hairline-list">
+            {yearPosts.map((post) => (
+              <a
+                href={`/writing/${post.id}`}
+                class="hairline-row"
+                data-writing-row
+                data-tags={post.data.tags.join(',')}
+              >
+                <span class="hairline-date">
+                  N°{post.data.number} · {formatMonthDay(post.data.pubDate)}
+                </span>
+                <span class="hairline-main">
+                  <span class="hairline-title">{post.data.title}</span>
+                  <span class="hairline-sub">{post.data.description}</span>
+                </span>
+                <span class="hairline-tags">
+                  {post.data.tags.map((tag) => (
+                    <span class="tag-chip">{tag}</span>
+                  ))}
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      ))
+    }
+  </section>
+</BaseLayout>
+
+<style>
+  .page-intro {
+    padding-top: clamp(20px, 3vw, 44px);
+  }
+
+  .page-eyebrow {
+    margin: 0 0 8px;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+
+  .page-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(2.4rem, 5vw, 4rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .tag-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 24px;
+  }
+
+  .filter-btn {
+    padding: 5px 11px;
+    border: 1px solid var(--rule);
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .filter-btn:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+
+  .filter-btn.is-selected {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .year-archive {
+    display: flex;
+    flex-direction: column;
+    gap: 44px;
+  }
+
+  .year-block {
+    align-items: start;
+  }
+
+  .year-block[hidden] {
+    display: none;
+  }
+
+  .year-col {
+    grid-column: 1 / 4;
+    position: sticky;
+    top: 86px;
+  }
+
+  .year-numeral {
+    font-family: var(--font-sans);
+    font-size: clamp(2.6rem, 5vw, 4.4rem);
+    font-weight: 700;
+    line-height: 0.9;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .rows-col {
+    grid-column: 4 / -1;
+  }
+
+  .rows-col .hairline-row {
+    grid-template-columns: 7.4rem minmax(0, 1fr) auto;
+  }
+
+  .rows-col .hairline-row[hidden] {
+    display: none;
+  }
+
+  @media (max-width: 960px) {
+    .year-col,
+    .rows-col {
+      grid-column: 1 / -1;
+      position: static;
+    }
+
+    .year-col {
+      margin-bottom: 12px;
+    }
+
+    .rows-col .hairline-row {
+      grid-template-columns: 6.4rem minmax(0, 1fr);
+    }
+  }
+</style>
+
+<script>
+  function bindWritingFilters() {
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tag-filter]'));
+    const rows = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-writing-row]'));
+    const yearBlocks = Array.from(document.querySelectorAll<HTMLElement>('[data-year-block]'));
+    const countEl = document.querySelector<HTMLElement>('[data-visible-count]');
+
+    if (buttons.length === 0) return;
+
+    const applyFilter = (selectedTag: string) => {
+      buttons.forEach((btn) =>
+        btn.classList.toggle('is-selected', btn.dataset.tagFilter === selectedTag),
+      );
+
+      let visibleCount = 0;
+      rows.forEach((row) => {
+        const tags = (row.dataset.tags ?? '').split(',');
+        const show = selectedTag === 'ALL' || tags.includes(selectedTag);
+        row.hidden = !show;
+        if (show) visibleCount += 1;
+      });
+
+      yearBlocks.forEach((block) => {
+        const hasVisibleRow = Array.from(
+          block.querySelectorAll<HTMLAnchorElement>('[data-writing-row]'),
+        ).some((row) => !row.hidden);
+        block.hidden = !hasVisibleRow;
+      });
+
+      if (countEl) {
+        countEl.textContent = `${String(visibleCount).padStart(2, '0')} ARTICLES`;
+      }
+    };
+
+    buttons.forEach((btn) => {
+      btn.onclick = () => applyFilter(btn.dataset.tagFilter ?? 'ALL');
+    });
+  }
+
+  document.addEventListener('astro:page-load', bindWritingFilters);
+</script>

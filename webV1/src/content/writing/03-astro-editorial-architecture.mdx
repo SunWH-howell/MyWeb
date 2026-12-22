@@ -1,0 +1,94 @@
+---
+title: '用 Astro 与零运行时 CSS 架构兼具技术博客与作品集的个人站'
+number: '03'
+description: '如何将高密度的索引主页、零干扰的双栏长文阅读室与极简画廊融合在同一个静态站点中，同时保持零框架冗余。'
+tldr:
+  - '首页与索引页采用 12 栏 CSS Grid 与 1px 细线行，悬停时仅更新右侧 Sticky 预览面板，避免重型运行时状态管理。'
+  - '文章阅读页回归 816px 纸面单栏 + 235px 左侧固定目录（TOC），代码块通过 Expressive Code 在构建期完成双主题高亮。'
+  - '启用 Astro ClientRouter 后，主题初始化脚本与全局快捷键监听必须幂等绑定，防止切页后事件重复注册。'
+pubDate: 2026-11-18
+tags: ['Astro', 'Architecture', 'CSS']
+featured: true
+---
+
+## 为什么不在个人站上盲目引入全量 SPA 框架
+
+许多开发者搭建个人网站时，会习惯性地把后台管理系统那套 React + 状态管理 + 运行时 CSS-in-JS 整套搬过来。结果往往是：首屏要下载几百 KB 脚本，只是为了渲染几段静态 Markdown 文字与几张项目截图。
+
+相比之下，**Astro Content Layer + 原生 CSS Design Tokens** 能把页面绝大部分工作留在构建期完成：
+
+- 所有文章和项目案例在构建期解析并做类型校验；
+- 只有真正需要交互的节点（例如 `⌘K` 命令面板、主题切换、目录高亮）才会附带极轻量的浏览器脚本；
+- 页面切换借助 `ClientRouter` 获得近似 SPA 的流畅过渡，同时维持静态站点的极致首屏速度。
+
+## 动静分区的版式设计原则
+
+兼顾“技术博客”和“作品集”时，最容易踩的坑是试图用一套视觉节奏应付两种完全不同的阅读心理：
+
+> 浏览作品集时，访客希望快速扫视代表作、看清技术栈与视觉切片；阅读技术长文时，读者需要的是稳定行宽、清晰的标题层级和可复制的代码块。
+
+因此我们在站点内采用**分场景容器宽度**：
+
+```css
+:root {
+  --max-wide: 1440px;    /* 首页 7/5 分栏与作品索引 */
+  --max-reading: 816px;  /* 技术长文主阅读纸面 */
+  --max-gallery: 688px;  /* 极简单栏画廊与项目视觉流 */
+}
+```
+
+### 阅读室双栏与 Expressive Code 集成
+
+在 `astro.config.mjs` 中配置 `astro-expressive-code` 时，需要把它放在 `mdx()` 之前，并显式指定与 `<html data-theme="...">` 联动的主题选择器：
+
+```js
+import { defineConfig } from 'astro/config';
+import expressiveCode from 'astro-expressive-code';
+import mdx from '@astrojs/mdx';
+
+export default defineConfig({
+  integrations: [
+    expressiveCode({
+      themes: ['github-dark-default', 'github-light-default'],
+      themeCssSelector: (theme) => `[data-theme='${theme.type}']`,
+    }),
+    mdx(),
+  ],
+});
+```
+
+这样在构建阶段就能同时生成暗色和亮色两套语法高亮 Token，切换主题时无需重新渲染页面或注入额外运行时代码。
+
+## View Transitions 下的状态与事件收敛
+
+开启 `<ClientRouter />` 后，浏览器不会整页刷新，而是替换 `<body>` 内容。此时如果直接在 `<script>` 顶层写 `document.addEventListener('keydown', ...)`，每跳转一次页面就会多挂载一个监听器。
+
+### 幂等绑定模板
+
+推荐把全局键盘事件与局部 DOM 绑定拆开：全局监听只注册一次，DOM 元素引用则在 `astro:page-load` 钩子里刷新：
+
+```ts
+declare global {
+  interface Window {
+    __siteShortcutsBound?: boolean;
+  }
+}
+
+function bindPageElements() {
+  // 重新绑定当前页面中的目录高亮或预览列表
+}
+
+if (!window.__siteShortcutsBound) {
+  window.__siteShortcutsBound = true;
+  document.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      document.dispatchEvent(new CustomEvent('site:toggle-cmdk'));
+    }
+  });
+}
+
+document.addEventListener('astro:page-load', bindPageElements);
+```
+
+这套约定能让整个个人站在保留多页静态架构简洁性的同时，拥有连贯顺滑的交互手感。

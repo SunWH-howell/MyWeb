@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 1560" fill="none">
+  <rect width="1040" height="1560" fill="#101012"/>
+  <rect x="88" y="88" width="864" height="1384" fill="#151518" stroke="#2D2D33" stroke-width="1.5"/>
+  <rect x="168" y="210" width="704" height="860" fill="#0B0B0D" stroke="#26262C" stroke-width="1"/>
+  <rect x="240" y="310" width="560" height="120" fill="#F3F1EA"/>
+  <rect x="240" y="468" width="560" height="120" fill="#222227"/>
+  <rect x="240" y="626" width="560" height="120" fill="#F6D51E"/>
+  <rect x="240" y="784" width="560" height="120" fill="#19191D" stroke="#36363E"/>
+  <text x="168" y="1160" fill="#F3F1EA" font-family="serif" font-size="68">Monolith Study II</text>
+  <text x="168" y="1225" fill="#9D9B93" font-family="monospace" font-size="20" letter-spacing="3">PORTRAIT STUDY // 520PX COLUMN</text>
+  <line x1="168" y1="1275" x2="872" y2="1275" stroke="#2B2B31"/>
+  <text x="168" y="1335" fill="#9D9B93" font-family="monospace" font-size="18">RATIO 2:3 · ZERO RADIUS · EDITORIAL FEED</text>
+</svg>

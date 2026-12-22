@@ -1,0 +1,420 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/site.config';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('writing', ({ data }) => !data.draft);
+  const sorted = [...posts].sort(
+    (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf(),
+  );
+
+  return sorted.map((post, idx) => ({
+    params: { id: post.id },
+    props: {
+      post,
+      prevPost: sorted[idx + 1] ?? null,
+      nextPost: sorted[idx - 1] ?? null,
+    },
+  }));
+}
+
+const { post, prevPost, nextPost } = Astro.props;
+const { Content, headings } = await render(post);
+
+const tocHeadings = headings.filter((h) => h.depth === 2 || h.depth === 3);
+
+function formatDate(date: Date): string {
+  return date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+const wordCount = (post.body ?? '').replace(/\s+/g, '').length;
+const readingMinutes = Math.max(1, Math.round(wordCount / 360));
+---
+
+<BaseLayout title={post.data.title} description={post.data.description}>
+  <div class="wrap reading-room">
+    <!-- Left Sticky Table of Contents (Carter style: ~235px) -->
+    <aside class="toc-aside" aria-label="文章目录">
+      <div class="toc-card">
+        <div class="toc-heading">TABLE OF CONTENT</div>
+        {
+          tocHeadings.length > 0 ? (
+            <nav class="toc-nav">
+              {tocHeadings.map((item) => (
+                <a
+                  href={`#${item.slug}`}
+                  class:list={['toc-link', { 'is-sub': item.depth === 3 }]}
+                  data-toc-link={item.slug}
+                >
+                  {item.text}
+                </a>
+              ))}
+            </nav>
+          ) : (
+            <p class="toc-empty">单节长文</p>
+          )
+        }
+      </div>
+    </aside>
+
+    <!-- Center Elevated Reading Sheet (816px max) -->
+    <article class="article-sheet">
+      <div class="sheet-topbar">
+        <span class="sheet-serial">
+          {siteConfig.author.toUpperCase()} :: WRITING // N°{post.data.number}
+        </span>
+        <a href="/writing" class="sheet-close" aria-label="返回文章列表">
+          × 返回索引
+        </a>
+      </div>
+
+      <header class="sheet-header">
+        <div class="sheet-meta">
+          <span>:: {formatDate(post.data.pubDate)}</span>
+          <span>·</span>
+          <span>约 {readingMinutes} 分钟阅读</span>
+        </div>
+        <h1 class="sheet-title">{post.data.title}</h1>
+        <p class="sheet-desc">{post.data.description}</p>
+        <div class="sheet-tags">
+          {post.data.tags.map((tag) => <span class="tag-chip">{tag}</span>)}
+        </div>
+      </header>
+
+      {
+        post.data.tldr.length > 0 && (
+          <section class="tldr-box" aria-label="TL;DR 要点">
+            <div class="tldr-label">TL;DR // 核心提要</div>
+            <ul class="tldr-list">
+              {post.data.tldr.map((point) => (
+                <li>{point}</li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
+
+      <div class="prose sheet-body">
+        <Content />
+      </div>
+
+      <nav class="sheet-pager" aria-label="上下篇导航">
+        <div class="pager-slot">
+          {
+            prevPost && (
+              <a href={`/writing/${prevPost.id}`} class="pager-link">
+                <span class="pager-dir">← 上一篇 · N°{prevPost.data.number}</span>
+                <span class="pager-title">{prevPost.data.title}</span>
+              </a>
+            )
+          }
+        </div>
+        <div class="pager-slot pager-right">
+          {
+            nextPost && (
+              <a href={`/writing/${nextPost.id}`} class="pager-link">
+                <span class="pager-dir">下一篇 · N°{nextPost.data.number} →</span>
+                <span class="pager-title">{nextPost.data.title}</span>
+              </a>
+            )
+          }
+        </div>
+      </nav>
+    </article>
+  </div>
+</BaseLayout>
+
+<style>
+  .reading-room {
+    padding-top: clamp(20px, 3vw, 44px);
+    display: grid;
+    grid-template-columns: 235px minmax(0, var(--max-reading)) 1fr;
+    gap: clamp(20px, 3vw, 40px);
+    align-items: start;
+  }
+
+  .toc-aside {
+    position: sticky;
+    top: 86px;
+  }
+
+  .toc-card {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 14px;
+  }
+
+  .toc-heading {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 10px;
+  }
+
+  .toc-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .toc-link {
+    display: block;
+    padding: 6px 8px;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--muted);
+    border-left: 2px solid transparent;
+    transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .toc-link.is-sub {
+    padding-left: 18px;
+    font-size: 0.78rem;
+  }
+
+  .toc-link:hover {
+    color: var(--ink);
+  }
+
+  .toc-link.is-active {
+    color: var(--ink);
+    background: var(--surface-2);
+    border-left-color: var(--accent);
+  }
+
+  .toc-empty {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  .article-sheet {
+    grid-column: 2;
+    width: 100%;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: clamp(20px, 3.6vw, 48px);
+  }
+
+  .sheet-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  .sheet-close {
+    padding: 5px 10px;
+    border: 1px solid var(--rule);
+    color: var(--ink);
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .sheet-close:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .sheet-header {
+    padding-block: 28px 24px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .sheet-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--muted);
+    margin-bottom: 14px;
+  }
+
+  .sheet-title {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: clamp(1.75rem, 3vw, 2.45rem);
+    font-weight: 600;
+    line-height: 1.22;
+    letter-spacing: -0.028em;
+  }
+
+  .sheet-desc {
+    margin: 14px 0 18px;
+    font-size: 1.02rem;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  .sheet-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tldr-box {
+    margin-top: 24px;
+    padding: 18px 20px;
+    border: 1px solid var(--rule);
+    border-left: 2px solid var(--accent);
+    background: var(--bg);
+  }
+
+  .tldr-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+
+  .tldr-list {
+    margin: 0;
+    padding-left: 1.2em;
+    font-size: 0.92rem;
+    line-height: 1.65;
+  }
+
+  .tldr-list li {
+    margin-bottom: 6px;
+  }
+
+  .tldr-list li:last-child {
+    margin-bottom: 0;
+  }
+
+  .sheet-body {
+    margin-top: 28px;
+  }
+
+  .sheet-pager {
+    margin-top: 48px;
+    padding-top: 24px;
+    border-top: 1px solid var(--rule);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .pager-right {
+    text-align: right;
+  }
+
+  .pager-link {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pager-dir {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .pager-title {
+    font-size: 0.94rem;
+    font-weight: 500;
+    transition: color 0.15s ease;
+  }
+
+  .pager-link:hover .pager-title {
+    color: var(--accent);
+  }
+
+  @media (max-width: 1120px) {
+    .reading-room {
+      grid-template-columns: 210px minmax(0, 1fr);
+    }
+
+    .article-sheet {
+      grid-column: 2;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .reading-room {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .toc-aside {
+      position: static;
+    }
+
+    .article-sheet {
+      grid-column: 1;
+    }
+
+    .sheet-pager {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pager-right {
+      text-align: left;
+    }
+  }
+</style>
+
+<script>
+  declare global {
+    interface Window {
+      __tocObserver?: IntersectionObserver;
+    }
+  }
+
+  function bindTocHighlight() {
+    if (window.__tocObserver) {
+      window.__tocObserver.disconnect();
+    }
+
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('[data-toc-link]'));
+    if (links.length === 0) return;
+
+    const headingEls = links
+      .map((link) => document.getElementById(link.dataset.tocLink ?? ''))
+      .filter((el): el is HTMLElement => el !== null);
+
+    if (headingEls.length === 0) return;
+
+    const setActive = (slug: string) => {
+      links.forEach((link) => {
+        link.classList.toggle('is-active', link.dataset.tocLink === slug);
+      });
+    };
+
+    setActive(headingEls[0].id);
+
+    window.__tocObserver = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible.length > 0) {
+          setActive(visible[0].target.id);
+        }
+      },
+      {
+        rootMargin: '-96px 0px -68% 0px',
+        threshold: 0,
+      },
+    );
+
+    headingEls.forEach((el) => window.__tocObserver?.observe(el));
+  }
+
+  document.addEventListener('astro:page-load', bindTocHighlight);
+</script>

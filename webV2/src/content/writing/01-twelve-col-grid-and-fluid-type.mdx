@@ -1,0 +1,60 @@
+---
+title: '12 栏编辑感网格与流式排版系统实践'
+number: '01'
+description: '拆解如何仅凭 CSS Grid、clamp() 流体尺度、color-mix() 与细线层级，不用重型图片装饰也能做出高级编辑感页面。'
+tldr:
+  - '用 1px 水平细线（--rule）代替传统大面积阴影卡片，让文字密度与留白同时成立。'
+  - '7/5 非对称分栏把左栏索引与右栏 Sticky 预览绑在一起，既节省纵向滚动距离，又避免信息过载。'
+  - '对年份、序号与时间戳统一启用 font-variant-numeric: tabular-nums，消除列表纵向对齐抖动。'
+pubDate: 2025-12-04
+tags: ['CSS', 'Typography', 'Design']
+featured: true
+---
+
+## 少用阴影卡片，改用细线确立秩序
+
+很多技术博客之所以看起来略显臃肿，往往是因为每篇文章都套了一层圆角矩形、灰色背景加投影。当页面上出现十几个独立盒子时，视觉边界会变得非常嘈杂。
+
+在偏编辑感的设计里，**1px 水平细线**（`border-top: 1px solid var(--rule)`）是更好的分割工具：
+
+- 它只占用 1 个像素的物理高度，不会切割页面的整体底色；
+- 配合足够的上下 `padding-block`，留白本身就能形成呼吸感；
+- 悬停行时只在左侧槽位滑出一个极小的亮色指示条（`::before`），克制却极具反馈感。
+
+## 等宽数字与流式间距
+
+在呈现按年份分组的文章索引或项目时间轴时，数字列一旦没有等宽对齐，整条左边界就会歪斜。只需两行声明就能彻底解决：
+
+```css
+.hairline-date,
+.section-meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+```
+
+同时，页面的左右安全边距与区块间距使用 `clamp()` 随视口平滑缩放，避免在平板和超宽屏之间写大量繁琐的媒体查询断点：
+
+```css
+:root {
+  --gutter: clamp(16px, 3.6vw, 64px);
+  --section-space: clamp(48px, 6vw, 96px);
+}
+```
+
+### 用 `color-mix()` 自动派生透明层级
+
+以往定义半透明悬浮导航背景或柔和正文色彩时，需要额外维护多组 RGBA 变量。借助现代 CSS 的 `color-mix()`，只需定义好主背景 `--bg` 和主文本 `--ink`，所有中间态都能自动适配明暗双主题：
+
+```css
+html[data-theme='dark'] {
+  --nav-bg: color-mix(in srgb, #070708 78%, transparent);
+}
+
+.prose p {
+  color: color-mix(in srgb, var(--ink) 92%, var(--muted));
+}
+```
+
+这套极简的 Token 约束一旦建立，后续无论新增多少页面或专栏，视觉气质都不会跑偏。

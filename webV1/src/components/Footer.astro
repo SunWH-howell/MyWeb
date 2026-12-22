@@ -1,0 +1,86 @@
+---
+import { siteConfig } from '@/site.config';
+---
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-top">
+      <div class="footer-links">
+        {
+          siteConfig.navLinks.map((item) => (
+            <a href={item.href} class="footer-link">
+              {item.label}
+            </a>
+          ))
+        }
+        <a href="/rss.xml" class="footer-link">RSS</a>
+      </div>
+
+      <div class="footer-links">
+        <a href={siteConfig.github} target="_blank" rel="noreferrer" class="footer-link">
+          GitHub
+        </a>
+        <a href={siteConfig.x} target="_blank" rel="noreferrer" class="footer-link">
+          X
+        </a>
+        <a href={`mailto:${siteConfig.email}`} class="footer-link">
+          Email
+        </a>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© {new Date().getFullYear()} {siteConfig.author}</span>
+      <span class="footer-role">{siteConfig.role} · Built with Astro</span>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    margin-top: clamp(64px, 8vw, 110px);
+    border-top: 1px solid var(--rule);
+    padding-block: 28px 40px;
+  }
+
+  .footer-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .footer-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 28px;
+  }
+
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+
+  .footer-link {
+    font-size: 0.88rem;
+    color: var(--muted);
+    transition: color 0.15s ease;
+  }
+
+  .footer-link:hover {
+    color: var(--accent);
+  }
+
+  .footer-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 20px;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--muted);
+    letter-spacing: 0.03em;
+  }
+</style>

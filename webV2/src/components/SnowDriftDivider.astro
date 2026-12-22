@@ -1,0 +1,130 @@
+---
+/* Layered Nocturnal Snow Drift Transition between Hero (#010102) and Page 2 (#07080a) */
+---
+
+<div class="snow-drift-seam" aria-hidden="true" data-snow-drift>
+  <svg
+    class="drift-svg"
+    viewBox="0 0 1440 170"
+    preserveAspectRatio="none"
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <defs>
+      <linearGradient id="drift-far-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#14171d" stop-opacity="0.72" />
+        <stop offset="100%" stop-color="#050608" stop-opacity="1" />
+      </linearGradient>
+      <linearGradient id="drift-mid-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#1b1f27" stop-opacity="0.76" />
+        <stop offset="52%" stop-color="#0a0b0e" stop-opacity="1" />
+        <stop offset="100%" stop-color="#07080a" stop-opacity="1" />
+      </linearGradient>
+      <linearGradient id="drift-near-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#13161c" stop-opacity="1" />
+        <stop offset="45%" stop-color="#08090c" stop-opacity="1" />
+        <stop offset="100%" stop-color="#07080a" stop-opacity="1" />
+      </linearGradient>
+      <linearGradient id="frost-rim" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="#eef2f8" stop-opacity="0.04" />
+        <stop offset="32%" stop-color="#eef2f8" stop-opacity="0.22" />
+        <stop offset="68%" stop-color="#f2c46d" stop-opacity="0.26" />
+        <stop offset="100%" stop-color="#eef2f8" stop-opacity="0.08" />
+      </linearGradient>
+    </defs>
+
+    <!-- Distant snowbank shadow -->
+    <path
+      class="drift-layer drift-far"
+      d="M0 98 C240 58, 460 116, 740 76 C1010 38, 1210 92, 1440 62 L1440 170 L0 170 Z"
+      fill="url(#drift-far-fill)"
+    />
+
+    <!-- Mid snow drift ridge with subtle cold frost rim -->
+    <path
+      class="drift-layer drift-mid"
+      d="M0 118 C290 82, 540 132, 860 92 C1120 60, 1280 108, 1440 88 L1440 170 L0 170 Z"
+      fill="url(#drift-mid-fill)"
+    />
+    <path
+      class="drift-layer drift-mid"
+      d="M0 118 C290 82, 540 132, 860 92 C1120 60, 1280 108, 1440 88"
+      fill="none"
+      stroke="url(#frost-rim)"
+      stroke-width="1.2"
+    />
+
+    <!-- Foreground snow bank seamlessly blending into Page 2 background (#07080a) -->
+    <path
+      class="drift-layer drift-near"
+      d="M0 140 C340 114, 610 152, 960 120 C1180 100, 1320 130, 1440 118 L1440 170 L0 170 Z"
+      fill="url(#drift-near-fill)"
+    />
+    <path
+      class="drift-layer drift-near"
+      d="M0 140 C340 114, 610 152, 960 120 C1180 100, 1320 130, 1440 118"
+      fill="none"
+      stroke="url(#frost-rim)"
+      stroke-width="1.4"
+      stroke-opacity="0.7"
+    />
+  </svg>
+</div>
+
+<style>
+  .snow-drift-seam {
+    position: relative;
+    z-index: 5;
+    width: 100%;
+    height: clamp(92px, 13vw, 170px);
+    margin-top: calc(clamp(92px, 13vw, 170px) * -0.78);
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .drift-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .drift-layer {
+    will-change: transform;
+  }
+</style>
+
+<script>
+  declare global {
+    interface Window {
+      __snowDriftCleanup?: () => void;
+    }
+  }
+
+  function mountSnowDrift() {
+    if (window.__snowDriftCleanup) {
+      window.__snowDriftCleanup();
+      window.__snowDriftCleanup = undefined;
+    }
+
+    const seam = document.querySelector<HTMLElement>('[data-snow-drift]');
+    if (!seam) return;
+
+    const far = seam.querySelector<SVGPathElement>('.drift-far');
+    const mid = Array.from(seam.querySelectorAll<SVGPathElement>('.drift-mid'));
+
+    const onScroll = () => {
+      const rect = seam.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      const t = Math.max(-1, Math.min(1, (rect.top - vh * 0.5) / vh));
+      if (far) far.style.transform = `translateY(${(t * 14).toFixed(1)}px)`;
+      mid.forEach((el) => {
+        el.style.transform = `translateY(${(t * 7).toFixed(1)}px)`;
+      });
+    };
+
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.__snowDriftCleanup = () => window.removeEventListener('scroll', onScroll);
+  }
+
+  document.addEventListener('astro:page-load', mountSnowDrift);
+</script>

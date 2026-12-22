@@ -1,0 +1,66 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import { siteConfig } from '@/site.config';
+import Header from '@/components/Header.astro';
+import Footer from '@/components/Footer.astro';
+import CommandMenu from '@/components/CommandMenu.astro';
+import '@/styles/tokens.css';
+import '@/styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  ghostHeader?: boolean;
+  noTopPad?: boolean;
+  chromeLess?: boolean;
+}
+
+const {
+  title,
+  description = siteConfig.description,
+  ghostHeader = false,
+  noTopPad = false,
+  chromeLess = false,
+} = Astro.props;
+const pageTitle = title ? `${title} · ${siteConfig.author}` : siteConfig.titleSuffix;
+const currentPath = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={`${siteConfig.author} RSS`}
+      href="/rss.xml"
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    />
+
+    <ClientRouter />
+  </head>
+  <body>
+    {!chromeLess && <Header currentPath={currentPath} ghostOnHero={ghostHeader} />}
+    <main class:list={[{ 'with-top-pad': !noTopPad && !chromeLess }]}>
+      <slot />
+    </main>
+    {!chromeLess && <Footer />}
+    {!chromeLess && <CommandMenu />}
+  </body>
+</html>
+
+<style>
+  main.with-top-pad {
+    padding-top: 64px;
+  }
+</style>

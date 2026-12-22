@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 1560" fill="none">
+  <rect width="1040" height="1560" fill="#09090B"/>
+  <rect x="100" y="100" width="840" height="1360" fill="#111114" stroke="#28282E" stroke-width="1.5"/>
+  <path d="M180 260H860M180 500H860M180 740H860M180 980H860M180 1220H860" stroke="#26262C" stroke-width="1"/>
+  <circle cx="520" cy="620" r="240" stroke="#F3F1EA" stroke-width="2"/>
+  <circle cx="520" cy="620" r="180" stroke="#F6D51E" stroke-dasharray="10 10" stroke-width="2"/>
+  <circle cx="520" cy="620" r="16" fill="#F6D51E"/>
+  <text x="180" y="215" fill="#9D9B93" font-family="monospace" font-size="18" letter-spacing="3">PLATE 04 // DIAL &amp; CADENCE</text>
+  <text x="180" y="1320" fill="#F3F1EA" font-family="monospace" font-size="22">SILENT INSTRUMENTATION</text>
+  <text x="180" y="1360" fill="#9D9B93" font-family="monospace" font-size="16">ISO 400 · FILM GRAIN STUDY</text>
+</svg>

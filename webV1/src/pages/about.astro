@@ -1,0 +1,183 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+import { siteConfig } from '@/site.config';
+
+const experience = [
+  { period: '2024 — NOW', role: 'Senior Frontend & Design Engineer', org: 'Independent / Product Systems' },
+  { period: '2022 — 2024', role: 'Frontend Architect', org: 'Developer Tooling & Web Platform' },
+  { period: '2020 — 2022', role: 'UI Engineer', org: 'Interactive Web & Design Systems' },
+];
+
+const skills = [
+  { area: 'Architecture', items: 'Astro, Next.js, TypeScript, Content Layer, MDX' },
+  { area: 'Styling & Layout', items: 'Modern CSS, 12-Col Grid, Fluid Type, Design Tokens' },
+  { area: 'Motion & Visuals', items: 'View Transitions, Canvas 2D, Web Audio, SVG Systems' },
+  { area: 'Performance', items: 'Core Web Vitals, Zero-Runtime UI, A11y, Keyboard UX' },
+];
+---
+
+<BaseLayout title="关于 / About" description="个人履历、技术栈偏好与联系方式。">
+  <section class="wrap-gallery about-page">
+    <header class="about-header">
+      <p class="about-eyebrow">ABOUT // {siteConfig.location.toUpperCase()}</p>
+      <h1 class="about-title">{siteConfig.author}</h1>
+      <p class="about-lead">
+        {siteConfig.description}
+      </p>
+      <p class="about-note">
+        这个个人站采用融合式结构搭建：首页和索引借鉴了 <code>peterbauman.art</code> 的 12 栏细线节奏，技术文章阅读室与 <code>⌘K</code> 命令面板参考了 <code>carterogunsola.com</code>，视觉与作品详单则沿用了 <code>ped.ro/shooting</code> 的 688px 极简单栏。
+      </p>
+    </header>
+
+    <section class="about-block" aria-labelledby="exp-heading">
+      <div class="section-head">
+        <h2 id="exp-heading" class="section-title">经历 / Experience</h2>
+        <span class="section-meta">TIMELINE</span>
+      </div>
+      <div class="hairline-list">
+        {
+          experience.map((item) => (
+            <div class="hairline-row about-row">
+              <span class="hairline-date">{item.period}</span>
+              <span class="hairline-main">
+                <span class="hairline-title">{item.role}</span>
+                <span class="hairline-sub">{item.org}</span>
+              </span>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="about-block" aria-labelledby="stack-heading">
+      <div class="section-head">
+        <h2 id="stack-heading" class="section-title">常用技术 / Capabilities</h2>
+        <span class="section-meta">STACK</span>
+      </div>
+      <div class="skills-grid">
+        {
+          skills.map((skill) => (
+            <div class="skill-card">
+              <div class="skill-area">{skill.area}</div>
+              <div class="skill-items">{skill.items}</div>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="about-block" aria-labelledby="contact-heading">
+      <div class="section-head">
+        <h2 id="contact-heading" class="section-title">联系 / Contact</h2>
+        <span class="section-meta">DIRECT</span>
+      </div>
+      <div class="contact-links">
+        <a href={`mailto:${siteConfig.email}`} class="cta-link">{siteConfig.email} ↗</a>
+        <a href={siteConfig.github} target="_blank" rel="noreferrer" class="cta-link">GitHub ↗</a>
+        <a href={siteConfig.x} target="_blank" rel="noreferrer" class="cta-link">X / Twitter ↗</a>
+        <a href="/rss.xml" class="cta-link">RSS Feed ↗</a>
+      </div>
+    </section>
+  </section>
+</BaseLayout>
+
+<style>
+  .about-page {
+    padding-top: clamp(28px, 5vw, 60px);
+  }
+
+  .about-eyebrow {
+    margin: 0 0 10px;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+
+  .about-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(2.5rem, 5vw, 3.8rem);
+    font-weight: 400;
+    line-height: 1;
+  }
+
+  .about-lead {
+    margin: 20px 0 14px;
+    font-size: 1.08rem;
+    line-height: 1.68;
+  }
+
+  .about-note {
+    margin: 0;
+    font-size: 0.94rem;
+    color: var(--muted);
+    line-height: 1.68;
+  }
+
+  .about-note code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    color: var(--ink);
+  }
+
+  .about-block {
+    margin-top: 44px;
+  }
+
+  .about-row {
+    grid-template-columns: 7.4rem minmax(0, 1fr);
+  }
+
+  .about-row:hover {
+    color: var(--ink);
+  }
+
+  .about-row::before {
+    display: none;
+  }
+
+  .skills-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .skill-card {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 16px;
+  }
+
+  .skill-area {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .skill-items {
+    font-size: 0.9rem;
+    color: var(--ink);
+    line-height: 1.55;
+  }
+
+  .contact-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px 28px;
+  }
+
+  @media (max-width: 640px) {
+    .skills-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .about-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+  }
+</style>

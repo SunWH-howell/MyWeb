@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" fill="none">
+  <rect width="1600" height="1000" fill="#0B0B0D"/>
+  <rect x="120" y="110" width="1360" height="780" fill="#101012" stroke="#27272B" stroke-width="2"/>
+  <line x1="120" y1="210" x2="1480" y2="210" stroke="#27272B" stroke-width="1"/>
+  <line x1="560" y1="210" x2="560" y2="890" stroke="#27272B" stroke-width="1"/>
+  <text x="165" y="170" fill="#F3F1EA" font-family="monospace" font-size="20" letter-spacing="3">FOLIO ENGINE // 12-COL COMPILER</text>
+  <text x="1260" y="170" fill="#F6D51E" font-family="monospace" font-size="18">BUILD: 420MS</text>
+  <rect x="165" y="260" width="350" height="18" fill="#F3F1EA" fill-opacity="0.88"/>
+  <rect x="165" y="305" width="280" height="10" fill="#9D9B93" fill-opacity="0.45"/>
+  <line x1="165" y1="365" x2="515" y2="365" stroke="#27272B" stroke-width="1"/>
+  <rect x="165" y="395" width="350" height="12" fill="#F6D51E"/>
+  <line x1="165" y1="440" x2="515" y2="440" stroke="#27272B" stroke-width="1"/>
+  <rect x="165" y="470" width="310" height="10" fill="#9D9B93" fill-opacity="0.5"/>
+  <line x1="165" y1="515" x2="515" y2="515" stroke="#27272B" stroke-width="1"/>
+  <rect x="165" y="545" width="260" height="10" fill="#9D9B93" fill-opacity="0.5"/>
+  <rect x="615" y="260" width="810" height="570" fill="#0A0A0C" stroke="#2E2E35" stroke-width="1.5"/>
+  <rect x="665" y="310" width="220" height="470" fill="#141418" stroke="#26262C"/>
+  <rect x="910" y="310" width="220" height="470" fill="#141418" stroke="#F6D51E" stroke-width="1.5"/>
+  <rect x="1155" y="310" width="220" height="470" fill="#141418" stroke="#26262C"/>
+  <circle cx="1020" cy="495" r="56" stroke="#F6D51E" stroke-width="2"/>
+  <circle cx="1020" cy="495" r="10" fill="#F6D51E"/>
+</svg>

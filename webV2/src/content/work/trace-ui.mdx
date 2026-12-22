@@ -1,0 +1,51 @@
+---
+title: 'TraceUI — Web 性能与微交互遥测面板'
+year: '2026'
+role: 'Lead Design Engineer'
+summary: '面向前端团队的轻量级 HUD 性能诊断工具，实时追踪 LCP、CLS、帧率抖动与交互延迟，支持快捷键快照导出。'
+stack: ['TypeScript', 'Web Vitals', 'Canvas 2D', 'CSS Tokens']
+featured: true
+order: 1
+liveUrl: 'https://example.com/trace-ui'
+repoUrl: 'https://github.com/example/trace-ui'
+cover: '/media/work-trace-ui.svg'
+gallery:
+  - src: '/media/work-trace-ui.svg'
+    alt: 'TraceUI 遥测面板主界面：展示 LCP、CLS 指标与时间序列波形图'
+    orientation: 'landscape'
+    caption: 'FIG 01 — 实时 HUD 遥测主视图（1600×1000）'
+  - src: '/media/gallery-02-portrait.svg'
+    alt: 'TraceUI 指标层级与纵向对比卡片'
+    orientation: 'portrait'
+    caption: 'FIG 02 — 窄屏与纵向指标对照切片'
+---
+
+## 项目背景与问题定义
+
+在打磨动效密集型的产品页面时，浏览器自带 DevTools 的 Performance 面板往往信息过载，日常开发与设计走查需要一个**始终悬浮在角落、极低存在感、又能一眼看清帧率与关键 Web Vitals 的常驻工具**。
+
+TraceUI 将采样逻辑控制在单文件 6 KB 以内，通过 `PerformanceObserver` 持续收集：
+
+- 首屏最大内容绘制（LCP）与累计布局偏移（CLS）增量；
+- 基于 `requestAnimationFrame` 间隔统计的实时 FPS 曲线；
+- 长任务（Long Task > 50ms）与交互响应（INP）事件标注。
+
+## 工程实现要点
+
+为了让监控面板自身绝对不干扰宿主页面的渲染性能，图形曲线全部绘制在离屏 Canvas 上，并使用 `tabular-nums` 等宽数字避免文本宽度抖动引起的重排。
+
+```ts
+const observer = new PerformanceObserver((list) => {
+  for (const entry of list.getEntries()) {
+    if (entry.entryType === 'largest-contentful-paint') {
+      metrics.lcp = Math.round(entry.startTime);
+    }
+  }
+});
+
+observer.observe({ type: 'largest-contentful-paint', buffered: true });
+```
+
+## 上线效果
+
+该工具已在内部 4 个前端项目落地，将交互走查期间定位布局偏移和动画掉帧的平均耗时从 15 分钟缩短到 2 分钟以内。

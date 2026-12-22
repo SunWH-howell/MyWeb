@@ -1,0 +1,969 @@
+---
+/* Unified Global WebGL2 Nocturnal Snow Engine (Zero Dependencies)
+   One continuous 3D simulation spans Page 1 AND Page 2:
+   - Page 1 (p = 0): Full chaotic blizzard (960 particles), brisk speed, mouse flashlight beam
+   - Transition (0 < p < 1): Smooth continuous reduction in particle density, speed, shutter length,
+     and turbulence intensity; flashlight smoothly yields to the warm 3D streetlamp beam
+   - Page 2 (p = 1): Exact SAME snow shader & physics, sparser (~22%), slower (~0.32x), calm & quiet,
+     warmly illuminated where flakes drift through the angled 3D streetlamp cone */
+---
+
+<canvas id="snow-global-canvas" class="snow-global-canvas" aria-hidden="true"></canvas>
+<section class="snow-hero" id="top" data-snow-hero aria-label="雪夜首屏"></section>
+
+<style>
+  .snow-global-canvas {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    width: 100vw;
+    height: 100vh;
+    display: block;
+    pointer-events: none;
+    background: #020203;
+  }
+
+  .snow-hero {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100svh;
+    min-height: 600px;
+    background: transparent;
+    cursor: none;
+  }
+</style>
+
+<script>
+  declare global {
+    interface Window {
+      __snowGlobalCleanup?: () => void;
+    }
+  }
+
+  function mountGlobalSnow() {
+    if (window.__snowGlobalCleanup) {
+      window.__snowGlobalCleanup();
+      window.__snowGlobalCleanup = undefined;
+    }
+
+    const canvas = document.getElementById('snow-global-canvas') as HTMLCanvasElement | null;
+    const heroSection = document.querySelector<HTMLElement>('[data-snow-hero]');
+    if (!canvas || !heroSection) return;
+
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: 'high-performance',
+    });
+
+    if (!gl) {
+      canvas.style.background =
+        'radial-gradient(circle at 50% 48%, #141514 0%, #050608 50%, #020203 100%)';
+      return;
+    }
+
+    const CONFIG = {
+      particleCount: 960,
+      // Comfortable 55mm cinema lens
+      zNear: 0.78,
+      zFar: 15.5,
+      zFocus: 4.8,
+      focal: 1.95,
+      // Base shutter exposure (seconds) — naturally scales down as snow slows on Page 2
+      shutterTime: 0.026,
+      // Flashlight beam (Page 1)
+      beamCoreRadius: 0.28,
+      beamSpillRadius: 0.58,
+      flashlightDamping: 10.5,
+      // Film grain
+      grainStrength: 0.026,
+      // Page 2 calm state targets (same style, fewer & slower)
+      page2DensityRatio: 0.21, // ~200 active flakes on Page 2 vs 960 on Page 1
+      page2SpeedScale: 0.30,   // slower, quieter fall on Page 2
+      maxDpr: 2,
+    };
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const motionBase = reducedMotion ? 0.36 : 1.0;
+
+    function compileShader(type: number, source: string) {
+      const shader = gl!.createShader(type)!;
+      gl!.shaderSource(shader, source);
+      gl!.compileShader(shader);
+      if (!gl!.getShaderParameter(shader, gl!.COMPILE_STATUS)) {
+        const info = gl!.getShaderInfoLog(shader);
+        gl!.deleteShader(shader);
+        throw new Error(`Shader compile error: ${info}`);
+      }
+      return shader;
+    }
+
+    function createProgram(vsSource: string, fsSource: string) {
+      const vs = compileShader(gl!.VERTEX_SHADER, vsSource);
+      const fs = compileShader(gl!.FRAGMENT_SHADER, fsSource);
+      const program = gl!.createProgram()!;
+      gl!.attachShader(program, vs);
+      gl!.attachShader(program, fs);
+      gl!.linkProgram(program);
+      gl!.deleteShader(vs);
+      gl!.deleteShader(fs);
+      if (!gl!.getProgramParameter(program, gl!.LINK_STATUS)) {
+        const info = gl!.getProgramInfoLog(program);
+        gl!.deleteProgram(program);
+        throw new Error(`Program link error: ${info}`);
+      }
+      return program;
+    }
+
+    // ============================================================
+    // Pass 1: Continuous Night Backdrop (Flashlight -> Warm Lamp Beam)
+    // ============================================================
+    const BG_VS = `#version 300 es
+      out vec2 vUv;
+      void main() {
+        vec2 pos = vec2(
+          (gl_VertexID == 1) ? 3.0 : -1.0,
+          (gl_VertexID == 2) ? 3.0 : -1.0
+        );
+        vUv = pos * 0.5 + 0.5;
+        gl_Position = vec4(pos, 0.0, 1.0);
+      }
+    `;
+
+    const BG_FS = `#version 300 es
+      precision highp float;
+
+      in vec2 vUv;
+      out vec4 fragColor;
+
+      uniform vec2 uResolution;
+      uniform float uTime;
+      uniform vec2 uLightUv;
+      uniform float uBeamCore;
+      uniform float uBeamSpill;
+      uniform float uGrain;
+      uniform float uProgress;      // 0 = Page 1, 1 = Page 2
+      uniform vec2 uLampUv;         // Streetlamp bulb UV (bottom-left origin)
+      uniform vec2 uLampDir;        // Dynamic fan beam unit direction following mouse
+      uniform float uLampStrength;  // 0 on Page 1 -> 1 on Page 2
+
+      float hash12(vec2 p) {
+        vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash12(i + vec2(0.0, 0.0)), hash12(i + vec2(1.0, 0.0)), u.x),
+          mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 r = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 3; i++) {
+          v += a * noise(p);
+          p = r * p * 2.04;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        float aspect = uResolution.x / max(uResolution.y, 1.0);
+
+        // Smooth ambient mist
+        vec2 mistUv = vec2(vUv.x * aspect, vUv.y) * 2.6 + vec2(uTime * 0.045, -uTime * 0.022);
+        float mist = 0.76 + 0.48 * fbm(mistUv);
+
+        // Page 1 base (#020203) subtly lifts to Page 2 deep charcoal (#050608)
+        vec3 col = mix(vec3(0.004, 0.004, 0.005), vec3(0.011, 0.012, 0.016), uProgress);
+
+        // Flashlight beam (fades smoothly as user scrolls into Page 2)
+        float flashWeight = 1.0 - smoothstep(0.08, 0.82, uProgress);
+        if (flashWeight > 0.001) {
+          vec2 d = vUv - uLightUv;
+          d.x *= aspect;
+          float dist = length(d);
+          float core = exp(-(dist * dist) / (2.0 * uBeamCore * uBeamCore * 0.50));
+          float spill = exp(-(dist * dist) / (2.0 * uBeamSpill * uBeamSpill * 0.62));
+          float fLum = (core * 0.044 + spill * 0.022) * mist * flashWeight;
+          col += vec3(fLum * 0.99, fLum * 1.005, fLum * 0.985);
+        }
+
+        // Warm 3D streetlamp fan beam pivoting around bulb toward mouse (strictly ZERO on Page 1)
+        if (uLampStrength > 0.001) {
+          vec2 ld = vUv - uLampUv;
+          ld.x *= aspect;
+          vec2 beamDir = normalize(uLampDir);
+          float along = dot(ld, beamDir);
+          float perp = abs(ld.x * beamDir.y - ld.y * beamDir.x);
+
+          // Stronger & wider volumetric warm fan cone originating right at the lamp head
+          float spread = 0.08 + max(0.0, along) * 0.56;
+          float coneMask = smoothstep(-0.08, 0.04, along);
+          float cone = exp(-(perp * perp) / (2.0 * spread * spread * 0.60)) * exp(-max(0.0, along) * 0.56) * coneMask;
+
+          float halo = exp(-dot(ld, ld) * 2.45);
+          float wideGlow = exp(-dot(ld, ld) * 0.72);
+          float warmLum = (cone * 0.095 + halo * 0.056 + wideGlow * 0.022) * mist * uLampStrength;
+          col += vec3(warmLum * 1.12, warmLum * 0.80, warmLum * 0.34);
+        }
+
+        // Film grain + anti-banding dither
+        float baseLum = dot(col, vec3(0.299, 0.587, 0.114));
+        float frameSeed = floor(uTime * 24.0);
+        float g1 = hash12(gl_FragCoord.xy + frameSeed * 19.37);
+        float g2 = hash12(gl_FragCoord.xy * 1.41 - frameSeed * 11.13);
+        float grain = (g1 + g2 - 1.0);
+        float grainMask = 0.18 + 0.82 * smoothstep(0.0, 0.055, baseLum);
+        col += vec3(grain * uGrain * grainMask);
+
+        fragColor = vec4(max(col, 0.0), 1.0);
+      }
+    `;
+
+    // ============================================================
+    // Pass 2: Same Exact Snow Shader Across Page 1 & Page 2
+    //         Smooth per-particle density fade + Flashlight-to-Lamp color handoff
+    // ============================================================
+    const SNOW_VS = `#version 300 es
+      precision highp float;
+
+      layout(location = 0) in vec2 aCorner;
+      layout(location = 1) in vec3 aPos3D;
+      layout(location = 2) in vec3 aVel3D;
+      layout(location = 3) in vec2 aDyn;      // x: gentle bend, y: dynamic glint
+      layout(location = 4) in vec4 aParams;   // x: worldRadius, y: shutterMult, z: baseLum, w: seed
+      layout(location = 5) in vec2 aShape;    // x: wedgeAsym, y: tumbleShift
+      layout(location = 6) in float aKeep;    // 0..1 persistent particle survival rank
+
+      uniform vec2 uViewport;
+      uniform float uFocal;
+      uniform float uZNear;
+      uniform float uZFar;
+      uniform float uZFocus;
+      uniform float uShutter;
+      uniform vec2 uLightUv;
+      uniform float uBeamCore;
+      uniform float uBeamSpill;
+      uniform float uProgress;
+      uniform float uDensityTarget;
+      uniform vec2 uLampUv;
+      uniform vec2 uLampDir;
+      uniform float uLampStrength;
+
+      out vec2 vLocal;
+      out float vHalfLen;
+      out float vHalfW;
+      out float vHalfL;
+      out float vRadTail;
+      out float vRadHead;
+      out float vSoft;
+      out float vNearDefocus;
+      out float vAlpha;
+      out float vSeed;
+      out float vCurv;
+      out float vWedge;
+      out float vTumbleShift;
+      out vec3 vTint;
+
+      vec2 projectToScreen(vec3 p, float aspect) {
+        float invZ = 1.0 / max(p.z, 0.14);
+        vec2 ndc = vec2((p.x * uFocal / aspect) * invZ, (p.y * uFocal) * invZ);
+        return vec2((ndc.x * 0.5 + 0.5) * uViewport.x, (0.5 - ndc.y * 0.5) * uViewport.y);
+      }
+
+      void main() {
+        // Smooth per-particle fade out as scrollProgress reduces active density from 1.0 -> page2DensityRatio
+        float keepFade = 1.0 - smoothstep(uDensityTarget - 0.10, uDensityTarget + 0.08, aKeep);
+        float zHead = aPos3D.z;
+        if (zHead <= uZNear * 0.84 || keepFade < 0.004) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          vAlpha = 0.0;
+          return;
+        }
+
+        float aspect = uViewport.x / max(uViewport.y, 1.0);
+        // Velocity slows smoothly on Page 2 -> streaks naturally become shorter & gentler!
+        float dtShutter = uShutter * aParams.y;
+        vec3 pTail = aPos3D - aVel3D * dtShutter;
+        pTail.z = max(pTail.z, uZNear * 0.90);
+
+        vec2 sHead = projectToScreen(aPos3D, aspect);
+        vec2 sTail = projectToScreen(pTail, aspect);
+
+        vec2 seg = sHead - sTail;
+        float segLen = length(seg);
+        float clampedLen = min(segLen, 118.0);
+        vec2 dir = (segLen > 0.001) ? (seg / segLen) : normalize(vec2(-0.6, 0.8));
+        vec2 perp = vec2(-dir.y, dir.x);
+
+        vec2 sCenter = sHead - dir * (clampedLen * 0.5);
+
+        float pxScale = uViewport.y * 0.5 * uFocal;
+        float rHead = clamp((aParams.x * pxScale) / zHead, 0.50, 6.6);
+        float rTail = clamp((aParams.x * pxScale) / pTail.z, 0.42, rHead * 1.12);
+
+        float coc = abs(1.0 / zHead - 1.0 / uZFocus);
+        float nearDefocus = smoothstep(2.4, 0.82, zHead);
+        float softness = 0.36 + min(coc * 0.95, 1.45) + nearDefocus * 3.4;
+
+        float curv = aDyn.x;
+        float curvePad = abs(curv) * clampedLen * 0.16;
+        float maxR = max(rHead, rTail) * 1.25;
+        float pad = maxR + softness * 3.5 + curvePad + 2.5;
+
+        float halfW = pad;
+        float halfL = clampedLen * 0.5 + pad;
+
+        vec2 worldPx = sCenter + dir * (aCorner.x * halfL) + perp * (aCorner.y * halfW);
+        vec2 ndc = (worldPx / uViewport) * 2.0 - 1.0;
+        ndc.y = -ndc.y;
+        gl_Position = vec4(ndc, 0.0, 1.0);
+
+        vLocal = vec2(aCorner.x * halfL, aCorner.y * halfW);
+        vHalfLen = clampedLen * 0.5;
+        vHalfW = halfW;
+        vHalfL = halfL;
+        vRadTail = rTail;
+        vRadHead = rHead;
+        vSoft = softness;
+        vNearDefocus = nearDefocus;
+        vSeed = aParams.w;
+        vCurv = curv;
+        vWedge = aShape.x;
+        vTumbleShift = aShape.y;
+
+        float farFade = 1.0 - smoothstep(uZFar * 0.54, uZFar, zHead);
+        float nearFade = smoothstep(uZNear * 0.88, uZNear * 1.55, zHead);
+
+        vec2 uv = vec2(sCenter.x / max(uViewport.x, 1.0), 1.0 - sCenter.y / max(uViewport.y, 1.0));
+        float closeness = smoothstep(2.8, 0.85, zHead);
+
+        // 1) Page 1 Flashlight lighting
+        float flashWeight = 1.0 - smoothstep(0.08, 0.82, uProgress);
+        float beamLight = 0.0;
+        if (flashWeight > 0.001) {
+          vec2 ld = uv - uLightUv;
+          ld.x *= aspect;
+          float lDist = length(ld);
+          float depthSpread = mix(0.84, 1.28, clamp(zHead / uZFar, 0.0, 1.0));
+          float rCore = uBeamCore * depthSpread;
+          float rSpill = uBeamSpill * depthSpread;
+          float bCore = exp(-(lDist * lDist) / (2.0 * rCore * rCore * 0.46));
+          float bSpill = exp(-(lDist * lDist) / (2.0 * rSpill * rSpill * 0.56));
+          beamLight = (bCore * 1.28 + bSpill * 0.42) * flashWeight;
+        }
+
+        // 2) Page 2 Warm 3D Streetlamp fan beam (pivots around bulb toward mouse; strictly ZERO on Page 1!)
+        float lampLight = 0.0;
+        if (uLampStrength > 0.001) {
+          vec2 sd = uv - uLampUv;
+          sd.x *= aspect;
+          vec2 beamDir = normalize(uLampDir);
+          float along = dot(sd, beamDir);
+          float perpDist = abs(sd.x * beamDir.y - sd.y * beamDir.x);
+          float spread = 0.08 + max(0.0, along) * 0.54;
+          float coneMask = smoothstep(-0.08, 0.04, along);
+          float cone = exp(-(perpDist * perpDist) / (2.0 * spread * spread * 0.55)) * exp(-max(0.0, along) * 0.54) * coneMask;
+          float bulbAura = exp(-dot(sd, sd) * 4.5);
+          lampLight = (cone * 1.65 + bulbAura * 1.25) * uLampStrength;
+        }
+
+        // Ambient snow remains subtly visible globally across Page 2 (and very faint on Page 1 outskirts)
+        float p1Floor = mix(0.008, 0.14, closeness);
+        float p2Floor = mix(0.14, 0.30, closeness);
+        float ambientFloor = mix(p1Floor, p2Floor, uProgress);
+
+        float litFactor = ambientFloor + beamLight + lampLight;
+        float stretchDim = 1.0 / (1.0 + clampedLen * 0.005);
+
+        // Smooth cool-white -> warm-amber tint for flakes inside the streetlamp beam
+        float warmMix = clamp(lampLight * 0.92, 0.0, 1.0);
+        vTint = mix(vec3(0.92, 0.935, 0.96), vec3(1.0, 0.87, 0.62), warmMix);
+
+        // Gently tone down peak intensity on Page 2 so reading space feels calm
+        float sceneGain = mix(1.0, 0.78, uProgress);
+        vAlpha = aParams.z * aDyn.y * farFade * nearFade * litFactor * stretchDim * keepFade * sceneGain;
+      }
+    `;
+
+    const SNOW_FS = `#version 300 es
+      precision highp float;
+
+      in vec2 vLocal;
+      in float vHalfLen;
+      in float vHalfW;
+      in float vHalfL;
+      in float vRadTail;
+      in float vRadHead;
+      in float vSoft;
+      in float vNearDefocus;
+      in float vAlpha;
+      in float vSeed;
+      in float vCurv;
+      in float vWedge;
+      in float vTumbleShift;
+      in vec3 vTint;
+
+      out vec4 fragColor;
+
+      void main() {
+        float normX = (vHalfLen > 0.6) ? clamp(vLocal.x / (vHalfLen + 0.001), -1.15, 1.15) : 0.0;
+        float bendY = vCurv * vHalfLen * 0.10 * (normX * normX - 0.35);
+
+        float clampedX = clamp(vLocal.x, -vHalfLen, vHalfLen);
+        vec2 q = vec2(vLocal.x - clampedX, vLocal.y - bendY);
+        float dist = length(q);
+
+        float t = (vHalfLen > 0.5) ? clamp((clampedX / (vHalfLen * 2.0)) + 0.5, 0.0, 1.0) : 0.5;
+        float baseRad = mix(vRadTail, vRadHead, t);
+        float wedgeMod = 1.0 + vWedge * (t - 0.5) * 0.65;
+        float localRad = max(0.32, baseRad * wedgeMod);
+
+        float crispBody = 1.0 - smoothstep(max(0.0, localRad - vSoft * 0.32), localRad + vSoft * 1.45, dist);
+        float gaussSigma = max(0.85, localRad * 0.68 + vSoft * 0.55);
+        float softBody = exp(-(dist * dist) / (2.0 * gaussSigma * gaussSigma));
+        float body = mix(crispBody, softBody, clamp(vNearDefocus * 1.15, 0.0, 1.0));
+
+        float peakDist = abs(t - vTumbleShift);
+        float exposureMod = (vHalfLen > 3.0)
+          ? (0.72 + 0.36 * exp(-peakDist * peakDist * 4.2))
+          : 1.0;
+
+        float endRange = mix(0.18, 0.38, vNearDefocus);
+        float endFade = (vHalfLen > 1.2)
+          ? smoothstep(0.0, endRange, t) * smoothstep(1.0, 1.0 - endRange, t) * mix(0.42, 0.72, vNearDefocus) + mix(0.58, 0.28, vNearDefocus)
+          : 1.0;
+
+        float edgeX = 1.0 - smoothstep(0.76, 0.99, abs(vLocal.x) / max(vHalfL, 0.001));
+        float edgeY = 1.0 - smoothstep(0.76, 0.99, abs(vLocal.y) / max(vHalfW, 0.001));
+
+        float rawIntensity = body * exposureMod * endFade * edgeX * edgeY * vAlpha;
+        float alpha = clamp(rawIntensity, 0.0, 1.0);
+        if (alpha < 0.003) discard;
+
+        float overexpose = smoothstep(0.68, 1.25, rawIntensity);
+        vec3 col = mix(vTint, vec3(1.0, 0.98, 0.94), overexpose * 0.65);
+        fragColor = vec4(col * alpha, alpha);
+      }
+    `;
+
+    const bgProgram = createProgram(BG_VS, BG_FS);
+    const snowProgram = createProgram(SNOW_VS, SNOW_FS);
+
+    const bgUniforms = {
+      resolution: gl.getUniformLocation(bgProgram, 'uResolution'),
+      time: gl.getUniformLocation(bgProgram, 'uTime'),
+      lightUv: gl.getUniformLocation(bgProgram, 'uLightUv'),
+      beamCore: gl.getUniformLocation(bgProgram, 'uBeamCore'),
+      beamSpill: gl.getUniformLocation(bgProgram, 'uBeamSpill'),
+      grain: gl.getUniformLocation(bgProgram, 'uGrain'),
+      progress: gl.getUniformLocation(bgProgram, 'uProgress'),
+      lampUv: gl.getUniformLocation(bgProgram, 'uLampUv'),
+      lampDir: gl.getUniformLocation(bgProgram, 'uLampDir'),
+      lampStrength: gl.getUniformLocation(bgProgram, 'uLampStrength'),
+    };
+
+    const snowUniforms = {
+      viewport: gl.getUniformLocation(snowProgram, 'uViewport'),
+      focal: gl.getUniformLocation(snowProgram, 'uFocal'),
+      zNear: gl.getUniformLocation(snowProgram, 'uZNear'),
+      zFar: gl.getUniformLocation(snowProgram, 'uZFar'),
+      zFocus: gl.getUniformLocation(snowProgram, 'uZFocus'),
+      shutter: gl.getUniformLocation(snowProgram, 'uShutter'),
+      lightUv: gl.getUniformLocation(snowProgram, 'uLightUv'),
+      beamCore: gl.getUniformLocation(snowProgram, 'uBeamCore'),
+      beamSpill: gl.getUniformLocation(snowProgram, 'uBeamSpill'),
+      progress: gl.getUniformLocation(snowProgram, 'uProgress'),
+      densityTarget: gl.getUniformLocation(snowProgram, 'uDensityTarget'),
+      lampUv: gl.getUniformLocation(snowProgram, 'uLampUv'),
+      lampDir: gl.getUniformLocation(snowProgram, 'uLampDir'),
+      lampStrength: gl.getUniformLocation(snowProgram, 'uLampStrength'),
+    };
+
+    const bgVao = gl.createVertexArray();
+    const snowVao = gl.createVertexArray();
+    gl.bindVertexArray(snowVao);
+
+    const quadVerts = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+    const quadBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, quadVerts, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    // ============================================================
+    // Persistent Particle System (exact same particles across Page 1 & 2)
+    // ============================================================
+    const N = CONFIG.particleCount;
+    const posData = new Float32Array(N * 3);
+    const velData = new Float32Array(N * 3);
+    const dynData = new Float32Array(N * 2);
+    const paramData = new Float32Array(N * 4);
+    const shapeData = new Float32Array(N * 2);
+    const keepData = new Float32Array(N);
+
+    const mass = new Float32Array(N);
+    const gravitySpd = new Float32Array(N);
+    const forwardSpd = new Float32Array(N);
+    const lateralBias = new Float32Array(N);
+    const flutterPhase = new Float32Array(N);
+    const flutterFreq = new Float32Array(N);
+    const flutterAmp = new Float32Array(N);
+    const glintPhase = new Float32Array(N);
+    const glintFreq = new Float32Array(N);
+    const glintAmp = new Float32Array(N);
+    const baseBend = new Float32Array(N);
+    const clusterId = new Uint8Array(N);
+
+    const curVx = new Float32Array(N);
+    const curVy = new Float32Array(N);
+    const curVz = new Float32Array(N);
+
+    const CLUSTER_COUNT = 6;
+    const clusters = Array.from({ length: CLUSTER_COUNT }, (_, idx) => ({
+      x: (idx - 2.5) * 0.75,
+      y: (Math.random() - 0.5) * 1.2,
+      z: 2.2 + idx * 2.0,
+    }));
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let aspect = width / Math.max(height, 1);
+
+    function rand(min: number, max: number) {
+      return min + Math.random() * (max - min);
+    }
+
+    function spawnParticle(i: number, randomDepth: boolean) {
+      const role = i % 100;
+      const isForegroundSlash = role >= 95;
+
+      let z: number;
+      if (isForegroundSlash) {
+        z = randomDepth ? rand(CONFIG.zNear + 0.35, 2.7) : rand(1.15, 2.9);
+      } else if (role < 62) {
+        z = randomDepth ? rand(4.2, CONFIG.zFar - 0.6) : rand(4.5, CONFIG.zFar - 0.4);
+      } else {
+        z = randomDepth ? rand(2.3, 6.2) : rand(2.6, 6.5);
+      }
+
+      const halfH = z / CONFIG.focal;
+      const halfW = halfH * aspect;
+
+      let x: number;
+      let y: number;
+
+      if (randomDepth) {
+        if (Math.random() < 0.76) {
+          const c = clusters[clusterId[i]];
+          x = c.x * (z * 0.2) + rand(-halfW * 0.62, halfW * 0.62);
+          y = c.y * (z * 0.2) + rand(-halfH * 0.62, halfH * 0.62);
+        } else {
+          x = rand(-halfW * 1.1, halfW * 1.2);
+          y = rand(-halfH * 1.05, halfH * 1.2);
+        }
+      } else if (Math.random() < 0.58) {
+        const c = clusters[clusterId[i]];
+        x = c.x * (z * 0.16) + rand(-halfW * 0.8, halfW * 1.28);
+        y = halfH * rand(1.04, 1.32);
+      } else {
+        x = halfW * rand(1.04, 1.34);
+        y = rand(-halfH * 0.55, halfH * 1.28);
+      }
+
+      posData[i * 3 + 0] = x;
+      posData[i * 3 + 1] = y;
+      posData[i * 3 + 2] = z;
+    }
+
+    for (let i = 0; i < N; i++) {
+      clusterId[i] = i % CLUSTER_COUNT;
+      // Uniformly shuffled survival rank across all roles so Page 2 keeps a balanced mix!
+      keepData[i] = Math.random();
+
+      const role = i % 100;
+      const isForegroundSlash = role >= 95;
+      const isFineDust = role < 62;
+
+      flutterPhase[i] = rand(0, Math.PI * 2);
+      glintPhase[i] = rand(0, Math.PI * 2);
+      glintFreq[i] = rand(1.6, 5.4);
+
+      const lumRoll = Math.random();
+      let baseLum: number;
+      if (lumRoll < 0.66) {
+        baseLum = rand(0.16, 0.44);
+      } else if (lumRoll < 0.9) {
+        baseLum = rand(0.56, 0.96);
+      } else {
+        baseLum = rand(1.32, 1.85);
+      }
+
+      if (isForegroundSlash) {
+        mass[i] = rand(1.3, 2.3);
+        gravitySpd[i] = rand(3.6, 6.6) * motionBase;
+        forwardSpd[i] = rand(1.1, 2.1) * motionBase;
+        lateralBias[i] = rand(-4.6, -1.0) * motionBase;
+        flutterFreq[i] = rand(0.7, 1.8);
+        flutterAmp[i] = rand(0.4, 1.2);
+        glintAmp[i] = rand(0.1, 0.3);
+        baseBend[i] = rand(-0.14, 0.14);
+
+        paramData[i * 4 + 0] = rand(0.012, 0.022);
+        paramData[i * 4 + 1] = rand(1.1, 1.55);
+        paramData[i * 4 + 2] = baseLum * 0.84;
+        paramData[i * 4 + 3] = Math.random();
+      } else if (isFineDust) {
+        mass[i] = rand(0.32, 0.78);
+        gravitySpd[i] = rand(1.2, 3.1) * motionBase;
+        forwardSpd[i] = rand(0.5, 1.3) * motionBase;
+        lateralBias[i] = rand(-3.0, 0.35) * motionBase;
+        flutterFreq[i] = rand(1.3, 3.8);
+        flutterAmp[i] = rand(0.8, 2.4);
+        glintAmp[i] = rand(0.28, 0.72);
+        baseBend[i] = rand(-0.18, 0.18);
+
+        paramData[i * 4 + 0] = rand(0.0052, 0.0105);
+        paramData[i * 4 + 1] = rand(0.25, 0.95);
+        paramData[i * 4 + 2] = baseLum;
+        paramData[i * 4 + 3] = Math.random();
+      } else {
+        mass[i] = rand(0.62, 1.35);
+        gravitySpd[i] = rand(2.3, 4.9) * motionBase;
+        forwardSpd[i] = rand(0.8, 1.7) * motionBase;
+        lateralBias[i] = rand(-4.2, -0.4) * motionBase;
+        flutterFreq[i] = rand(0.9, 2.5);
+        flutterAmp[i] = rand(0.6, 1.9);
+        glintAmp[i] = rand(0.18, 0.54);
+        baseBend[i] = rand(-0.18, 0.18);
+
+        paramData[i * 4 + 0] = rand(0.0072, 0.0125);
+        paramData[i * 4 + 1] = rand(0.7, 1.3);
+        paramData[i * 4 + 2] = baseLum;
+        paramData[i * 4 + 3] = Math.random();
+      }
+
+      shapeData[i * 2 + 0] = rand(-0.32, 0.32);
+      shapeData[i * 2 + 1] = rand(0.22, 0.78);
+
+      spawnParticle(i, true);
+      curVx[i] = lateralBias[i];
+      curVy[i] = -gravitySpd[i];
+      curVz[i] = -forwardSpd[i];
+    }
+
+    const posBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, posData, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+
+    const velBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, velBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, velData, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(2, 1);
+
+    const dynBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, dynBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, dynData, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(3, 1);
+
+    const paramBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, paramBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, paramData, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(4, 1);
+
+    const shapeBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, shapeBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, shapeData, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 2, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(5, 1);
+
+    const keepBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, keepBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, keepData, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(6);
+    gl.vertexAttribPointer(6, 1, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(6, 1);
+
+    gl.bindVertexArray(null);
+
+    const flashlight = {
+      targetX: 0.5,
+      targetY: 0.54,
+      curX: 0.5,
+      curY: 0.54,
+    };
+
+    // Streetlamp fan beam pivots smoothly around the bulb toward the mouse
+    const lampAim = {
+      curDx: -0.48,
+      curDy: -0.88,
+    };
+
+    let targetProgress = 0;
+    let curProgress = 0;
+
+    function updateTargetProgress() {
+      const heroH = Math.max(1, heroSection!.clientHeight || window.innerHeight);
+      targetProgress = Math.max(0, Math.min(1, window.scrollY / heroH));
+    }
+
+    function resize() {
+      width = Math.max(1, window.innerWidth);
+      height = Math.max(1, window.innerHeight);
+      aspect = width / height;
+      const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr);
+      canvas!.width = Math.round(width * dpr);
+      canvas!.height = Math.round(height * dpr);
+      gl!.viewport(0, 0, canvas!.width, canvas!.height);
+      updateTargetProgress();
+    }
+
+    resize();
+
+    const onPointerMove = (event: PointerEvent) => {
+      flashlight.targetX = Math.max(0, Math.min(1, event.clientX / Math.max(width, 1)));
+      flashlight.targetY = Math.max(0, Math.min(1, 1.0 - event.clientY / Math.max(height, 1)));
+    };
+
+    const onScroll = () => updateTargetProgress();
+
+    window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    function eddyX(x: number, y: number, z: number, t: number) {
+      return (
+        Math.sin(y * 1.15 + z * 0.55 + t * 1.25) * 1.9 +
+        Math.cos(x * 0.85 - y * 0.92 + t * 0.9) * 1.45 +
+        Math.sin(z * 1.45 - t * 2.0) * 0.95
+      );
+    }
+
+    function eddyY(x: number, y: number, z: number, t: number) {
+      return (
+        Math.cos(x * 1.05 + z * 0.62 - t * 1.15) * 1.4 +
+        Math.sin(x * 0.72 + y * 1.18 + t * 0.85) * 1.1
+      );
+    }
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    function smoothstep(edge0: number, edge1: number, x: number) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function frame(now: number) {
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
+      lastTime = now;
+
+      // Smoothly ease scroll transition progress so even fast wheel jumps feel cinematic
+      const pBlend = 1.0 - Math.exp(-rawDt * 8.0);
+      curProgress += (targetProgress - curProgress) * pBlend;
+
+      // Smooth speed slowdown: 1.0 on Page 1 -> 0.30 on Page 2
+      const speedFactor = 1.0 + (CONFIG.page2SpeedScale - 1.0) * curProgress;
+      const dt = rawDt * speedFactor;
+      elapsed += dt;
+
+      // Smooth active density ratio: 1.0 on Page 1 -> 0.21 on Page 2
+      const densityTarget = 1.0 + (CONFIG.page2DensityRatio - 1.0) * curProgress;
+
+      // Wildness smoothly calms down from blizzard -> tranquil night
+      const wildness = 1.0 - curProgress * 0.68;
+
+      // Sync Page 2 streetlamp SVG fade-in with WebGL warm beam (STRICTLY 0 on Page 1!)
+      const lampStrength = smoothstep(0.26, 0.94, curProgress);
+      const lampStage = document.querySelector<HTMLElement>('[data-lamp-stage]');
+      let lampUvX = 0.86;
+      let lampUvY = 0.80;
+      if (lampStage) {
+        lampStage.style.opacity = lampStrength.toFixed(3);
+        const rect = lampStage.getBoundingClientRect();
+        // Bulb anchor in SVG (cx=329/520 ~ 0.633, cy=181/900 ~ 0.201 from top)
+        lampUvX = (rect.left + rect.width * 0.633) / Math.max(width, 1);
+        lampUvY = 1.0 - (rect.top + rect.height * 0.201) / Math.max(height, 1);
+      }
+
+      const follow = 1.0 - Math.exp(-rawDt * CONFIG.flashlightDamping);
+      flashlight.curX += (flashlight.targetX - flashlight.curX) * follow;
+      flashlight.curY += (flashlight.targetY - flashlight.curY) * follow;
+
+      // Compute smooth fan beam direction pivoting from the lamp head toward the pointer
+      const rawDx = (flashlight.targetX - lampUvX) * aspect;
+      const rawDy = flashlight.targetY - lampUvY;
+      const clampedDx = Math.max(-1.0, Math.min(0.14, rawDx));
+      const clampedDy = Math.max(-1.0, Math.min(-0.14, rawDy));
+      const tLen = Math.hypot(clampedDx, clampedDy) || 1;
+      const targetDx = clampedDx / tLen;
+      const targetDy = clampedDy / tLen;
+      const aimFollow = 1.0 - Math.exp(-rawDt * 7.5);
+      lampAim.curDx += (targetDx - lampAim.curDx) * aimFollow;
+      lampAim.curDy += (targetDy - lampAim.curDy) * aimFollow;
+      const aLen = Math.hypot(lampAim.curDx, lampAim.curDy) || 1;
+      const lampDirX = lampAim.curDx / aLen;
+      const lampDirY = lampAim.curDy / aLen;
+
+      for (let c = 0; c < CLUSTER_COUNT; c++) {
+        clusters[c].x = Math.sin(elapsed * (0.26 + c * 0.08) + c * 1.9) * 1.5;
+        clusters[c].y = Math.cos(elapsed * (0.22 + c * 0.07) + c * 2.3) * 1.05;
+      }
+
+      const squallWave = Math.sin(elapsed * 0.46 - 0.8) * 0.5 + 0.5;
+      const squallBurst = Math.pow(squallWave, 4.0) * (0.6 + 0.4 * Math.sin(elapsed * 2.1)) * wildness;
+      const lateralSquallX = (-1.6 - squallBurst * 5.6) * motionBase;
+
+      for (let i = 0; i < N; i++) {
+        const pIdx = i * 3;
+        const dIdx = i * 2;
+        const px = posData[pIdx + 0];
+        const py = posData[pIdx + 1];
+        const pz = posData[pIdx + 2];
+
+        const invMass = 1.0 / mass[i];
+        const ex = eddyX(px, py, pz, elapsed) * wildness;
+        const ey = eddyY(px, py, pz, elapsed) * wildness;
+
+        const flX = Math.sin(elapsed * flutterFreq[i] + flutterPhase[i]) * flutterAmp[i] * wildness;
+        const flY = Math.cos(elapsed * flutterFreq[i] * 0.83 + flutterPhase[i]) * flutterAmp[i] * 0.55 * wildness;
+
+        const targetVx = lateralBias[i] * (0.55 + 0.45 * wildness) + (lateralSquallX + ex * 1.15) * invMass * 0.65 + flX;
+        const targetVy = -gravitySpd[i] + (ey * 0.85 + squallBurst * 0.85) * invMass * 0.45 + flY;
+        const targetVz = -forwardSpd[i] * (0.8 + 0.4 * squallBurst) * (0.65 + 0.35 * wildness);
+
+        const response = Math.min(7.0, 2.2 * invMass);
+        const blend = 1.0 - Math.exp(-dt * response);
+
+        const prevVx = curVx[i];
+        const prevVy = curVy[i];
+        curVx[i] += (targetVx - curVx[i]) * blend;
+        curVy[i] += (targetVy - curVy[i]) * blend;
+        curVz[i] += (targetVz - curVz[i]) * blend;
+
+        // Output speed scales smoothly with speedFactor so streaks shorten naturally as snow slows!
+        velData[pIdx + 0] = curVx[i] * speedFactor;
+        velData[pIdx + 1] = curVy[i] * speedFactor;
+        velData[pIdx + 2] = curVz[i] * speedFactor;
+
+        const nx = px + curVx[i] * dt;
+        const ny = py + curVy[i] * dt;
+        const nz = pz + curVz[i] * dt;
+
+        posData[pIdx + 0] = nx;
+        posData[pIdx + 1] = ny;
+        posData[pIdx + 2] = nz;
+
+        const turnRate = (curVx[i] - prevVx) * 0.08 - (curVy[i] - prevVy) * 0.05;
+        dynData[dIdx + 0] = Math.max(-0.24, Math.min(0.24, baseBend[i] + turnRate));
+
+        const gWave = 0.5 + 0.5 * Math.sin(elapsed * glintFreq[i] + glintPhase[i]);
+        dynData[dIdx + 1] = 1.0 - glintAmp[i] + glintAmp[i] * (gWave * gWave);
+
+        const halfH = nz / CONFIG.focal;
+        const halfW = halfH * aspect;
+        if (
+          nz < CONFIG.zNear * 0.85 ||
+          nx < -halfW * 1.55 ||
+          nx > halfW * 1.65 ||
+          ny < -halfH * 1.55 ||
+          ny > halfH * 1.65
+        ) {
+          spawnParticle(i, false);
+        }
+      }
+
+      // Pass 1: Unified background & flashlight -> warm streetlamp light transition
+      gl!.disable(gl!.BLEND);
+      gl!.useProgram(bgProgram);
+      gl!.bindVertexArray(bgVao);
+      gl!.uniform2f(bgUniforms.resolution, canvas!.width, canvas!.height);
+      gl!.uniform1f(bgUniforms.time, elapsed);
+      gl!.uniform2f(bgUniforms.lightUv, flashlight.curX, flashlight.curY);
+      gl!.uniform1f(bgUniforms.beamCore, CONFIG.beamCoreRadius);
+      gl!.uniform1f(bgUniforms.beamSpill, CONFIG.beamSpillRadius);
+      gl!.uniform1f(bgUniforms.grain, CONFIG.grainStrength);
+      gl!.uniform1f(bgUniforms.progress, curProgress);
+      gl!.uniform2f(bgUniforms.lampUv, lampUvX, lampUvY);
+      gl!.uniform2f(bgUniforms.lampDir, lampDirX, lampDirY);
+      gl!.uniform1f(bgUniforms.lampStrength, lampStrength);
+      gl!.drawArrays(gl!.TRIANGLES, 0, 3);
+
+      // Pass 2: Exact same 3D snow shader across Page 1 & Page 2
+      gl!.enable(gl!.BLEND);
+      gl!.blendFunc(gl!.ONE, gl!.ONE_MINUS_SRC_ALPHA);
+
+      gl!.useProgram(snowProgram);
+      gl!.bindVertexArray(snowVao);
+      gl!.uniform2f(snowUniforms.viewport, width, height);
+      gl!.uniform1f(snowUniforms.focal, CONFIG.focal);
+      gl!.uniform1f(snowUniforms.zNear, CONFIG.zNear);
+      gl!.uniform1f(snowUniforms.zFar, CONFIG.zFar);
+      gl!.uniform1f(snowUniforms.zFocus, CONFIG.zFocus);
+      gl!.uniform1f(snowUniforms.shutter, CONFIG.shutterTime);
+      gl!.uniform2f(snowUniforms.lightUv, flashlight.curX, flashlight.curY);
+      gl!.uniform1f(snowUniforms.beamCore, CONFIG.beamCoreRadius);
+      gl!.uniform1f(snowUniforms.beamSpill, CONFIG.beamSpillRadius);
+      gl!.uniform1f(snowUniforms.progress, curProgress);
+      gl!.uniform1f(snowUniforms.densityTarget, densityTarget);
+      gl!.uniform2f(snowUniforms.lampUv, lampUvX, lampUvY);
+      gl!.uniform2f(snowUniforms.lampDir, lampDirX, lampDirY);
+      gl!.uniform1f(snowUniforms.lampStrength, lampStrength);
+
+      gl!.bindBuffer(gl!.ARRAY_BUFFER, posBuffer);
+      gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, posData);
+
+      gl!.bindBuffer(gl!.ARRAY_BUFFER, velBuffer);
+      gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, velData);
+
+      gl!.bindBuffer(gl!.ARRAY_BUFFER, dynBuffer);
+      gl!.bufferSubData(gl!.ARRAY_BUFFER, 0, dynData);
+
+      gl!.drawArraysInstanced(gl!.TRIANGLE_STRIP, 0, 4, N);
+
+      rafId = requestAnimationFrame(frame);
+    }
+
+    rafId = requestAnimationFrame(frame);
+
+    window.__snowGlobalCleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }
+
+  document.addEventListener('astro:page-load', mountGlobalSnow);
+  document.addEventListener('astro:before-swap', () => {
+    if (window.__snowGlobalCleanup) {
+      window.__snowGlobalCleanup();
+      window.__snowGlobalCleanup = undefined;
+    }
+  });
+</script>

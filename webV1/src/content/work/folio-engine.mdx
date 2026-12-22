@@ -1,0 +1,44 @@
+---
+title: 'Folio Engine — 12 栏静态内容编译器'
+year: '2026'
+role: 'Creator & Architect'
+summary: '基于 Astro Content Layer 设计的极简个人出版系统，统一管理项目归档、长文目录、Markdown 校验与双主题高亮。'
+stack: ['Astro', 'MDX', 'Expressive Code', 'Zod']
+featured: true
+order: 2
+liveUrl: 'https://example.com/folio-engine'
+repoUrl: 'https://github.com/example/folio-engine'
+cover: '/media/work-folio-engine.svg'
+gallery:
+  - src: '/media/work-folio-engine.svg'
+    alt: 'Folio Engine 三栏编译架构与网格预览图'
+    orientation: 'landscape'
+    caption: 'FIG 01 — 12 栏编辑感布局编译示意图'
+  - src: '/media/gallery-04-portrait.svg'
+    alt: 'Folio Engine 排版节奏与几何刻度研究'
+    orientation: 'portrait'
+    caption: 'FIG 02 — 字体比例与垂直节奏基准'
+---
+
+## 设计目标
+
+个人创作者通常同时维护三类完全不同结构的内容：**技术笔记、正式案例、视觉图集**。Folio Engine 的目标是在构建期用强类型 Schema 把它们统一起来，并在前端渲染成风格一致但各自最顺手的阅读载体。
+
+- **技术文章**：自动抽取 `h2` / `h3` 生成左侧吸顶 TOC，并通过 Expressive Code 预渲染双主题代码块；
+- **作品案例**：支持横竖图比例元数据声明，直接复用 `688px` 极简单栏视觉流；
+- **全站检索**：在编译末期生成结构化索引 JSON，供客户端 `⌘K` 面板零延迟过滤。
+
+## 关键架构片段
+
+内容层通过 Zod Schema 在构建时拦截缺失字段或错误日期格式，防止无效数据上线：
+
+```ts
+const workSchema = z.object({
+  title: z.string(),
+  year: z.string(),
+  stack: z.array(z.string()),
+  featured: z.boolean().default(false),
+});
+```
+
+整个站点在开启 View Transitions 后，打包产物中纯框架与交互 JS 仍控制在极小体积，Lighthouse Performance 稳定保持在 99–100。

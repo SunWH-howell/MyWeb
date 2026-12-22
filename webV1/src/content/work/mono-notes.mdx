@@ -1,0 +1,39 @@
+---
+title: 'Mono Notes — 纸面质感双栏阅读器'
+year: '2025'
+role: 'Product & Frontend'
+summary: '专为开发者长文笔记打造的本地优先阅读器原型，强调行宽控制、TL;DR 提要块、键盘快捷键与代码块一键复制。'
+stack: ['TypeScript', 'CSS Grid', 'LocalStorage', 'A11y']
+featured: true
+order: 3
+liveUrl: 'https://example.com/mono-notes'
+repoUrl: 'https://github.com/example/mono-notes'
+cover: '/media/work-mono-notes.svg'
+gallery:
+  - src: '/media/work-mono-notes.svg'
+    alt: 'Mono Notes 左侧 TOC 与居中 816px 阅读纸面结构'
+    orientation: 'landscape'
+    caption: 'FIG 01 — 双栏长文阅读纸面与左侧目录结构'
+  - src: '/media/gallery-01-landscape.svg'
+    alt: 'Mono Notes 视觉系统与暗色纸面比例研究'
+    orientation: 'landscape'
+    caption: 'FIG 02 — 暗黑纸面对比度与几何参考线'
+---
+
+## 阅读体验的克制哲学
+
+屏幕上的技术文档常常让人读不下去，核心原因通常不是内容本身，而是**行宽过宽（超过 90 字符）、缺少结构概览、以及明暗切换时刺眼的闪烁**。
+
+Mono Notes 将主体阅读纸面锁定在 `816px` 最大宽度，并在首屏正上方用细线框出 `TL;DR` 摘要块，让读者在 10 秒内先建立心理预期，再决定是否深入阅读全文。
+
+## 无闪烁主题初始化
+
+为了消除用户刷新页面或切换暗亮主题时的白屏闪动，主题读取脚本以内联形式直接放在 `<head>` 最前方执行：
+
+```js
+const saved = localStorage.getItem('theme');
+const theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+document.documentElement.dataset.theme = theme;
+```
+
+这个模式也直接沉淀进了本个人站起步工程的基础布局里。

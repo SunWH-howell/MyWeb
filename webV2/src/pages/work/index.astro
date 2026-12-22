@@ -1,0 +1,204 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '@/layouts/BaseLayout.astro';
+
+const allWorks = await getCollection('work');
+const works = [...allWorks].sort((a, b) => a.data.order - b.data.order);
+const initialWork = works[0];
+---
+
+<BaseLayout title="作品集 / Work" description="精选前端工程、设计系统与工具项目归档。">
+  <section class="wrap page-intro">
+    <div class="section-head">
+      <div>
+        <p class="page-eyebrow">ARCHIVE // SELECTED WORK</p>
+        <h1 class="page-title">作品集</h1>
+      </div>
+      <span class="section-meta">{String(works.length).padStart(2, '0')} PROJECTS</span>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="grid-12 split-grid" data-work-scope>
+      <div class="split-list hairline-list">
+        {
+          works.map((item, idx) => (
+            <a
+              href={`/work/${item.id}`}
+              class:list={['hairline-row', { 'is-active': idx === 0 }]}
+              data-work-trigger
+              data-title={item.data.title}
+              data-meta={`${item.data.year} · ${item.data.role}`}
+              data-summary={item.data.summary}
+              data-image={item.data.cover}
+              data-stack={item.data.stack.join(' / ')}
+            >
+              <span class="hairline-date">{item.data.year}</span>
+              <span class="hairline-main">
+                <span class="hairline-title">{item.data.title}</span>
+                <span class="hairline-sub">{item.data.summary}</span>
+              </span>
+              <span class="hairline-tags">
+                {item.data.stack.slice(0, 3).map((tech) => (
+                  <span class="tag-chip">{tech}</span>
+                ))}
+              </span>
+            </a>
+          ))
+        }
+      </div>
+
+      {
+        initialWork && (
+          <aside class="split-stage" aria-live="polite">
+            <div class="stage-card" data-work-panel>
+              <div class="stage-meta" data-stage-meta>
+                {initialWork.data.year} · {initialWork.data.role}
+              </div>
+              <div class="stage-media">
+                <img
+                  src={initialWork.data.cover}
+                  alt={initialWork.data.title}
+                  data-stage-img
+                  loading="eager"
+                />
+              </div>
+              <h2 class="stage-title" data-stage-title>{initialWork.data.title}</h2>
+              <p class="stage-summary" data-stage-summary>{initialWork.data.summary}</p>
+              <div class="stage-stack" data-stage-stack>{initialWork.data.stack.join(' / ')}</div>
+            </div>
+          </aside>
+        )
+      }
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .page-intro {
+    padding-top: clamp(20px, 3vw, 44px);
+  }
+
+  .page-eyebrow {
+    margin: 0 0 8px;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+
+  .page-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(2.4rem, 5vw, 4rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .split-grid {
+    align-items: start;
+    row-gap: 28px;
+  }
+
+  .split-list {
+    grid-column: 1 / 8;
+  }
+
+  .split-stage {
+    grid-column: 8 / -1;
+    position: sticky;
+    top: 86px;
+  }
+
+  .stage-card {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    padding: 18px;
+  }
+
+  .stage-meta {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    letter-spacing: 0.05em;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  .stage-media {
+    border: 1px solid var(--rule);
+    background: var(--bg);
+    margin-bottom: 14px;
+  }
+
+  .stage-media img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+  }
+
+  .stage-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 500;
+  }
+
+  .stage-summary {
+    margin: 10px 0 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+    line-height: 1.58;
+  }
+
+  .stage-stack {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  @media (max-width: 960px) {
+    .split-list,
+    .split-stage {
+      grid-column: 1 / -1;
+      position: static;
+    }
+  }
+</style>
+
+<script>
+  function bindWorkPreview() {
+    const scope = document.querySelector<HTMLElement>('[data-work-scope]');
+    const panel = scope?.querySelector<HTMLElement>('[data-work-panel]');
+    if (!scope || !panel) return;
+
+    const triggers = Array.from(scope.querySelectorAll<HTMLAnchorElement>('[data-work-trigger]'));
+    const metaEl = panel.querySelector<HTMLElement>('[data-stage-meta]');
+    const titleEl = panel.querySelector<HTMLElement>('[data-stage-title]');
+    const summaryEl = panel.querySelector<HTMLElement>('[data-stage-summary]');
+    const stackEl = panel.querySelector<HTMLElement>('[data-stage-stack]');
+    const imgEl = panel.querySelector<HTMLImageElement>('[data-stage-img]');
+
+    const activate = (row: HTMLAnchorElement) => {
+      triggers.forEach((t) => t.classList.toggle('is-active', t === row));
+      if (metaEl && row.dataset.meta) metaEl.textContent = row.dataset.meta;
+      if (titleEl && row.dataset.title) titleEl.textContent = row.dataset.title;
+      if (summaryEl && row.dataset.summary) summaryEl.textContent = row.dataset.summary;
+      if (stackEl && row.dataset.stack) stackEl.textContent = row.dataset.stack;
+      if (imgEl && row.dataset.image) {
+        imgEl.src = row.dataset.image;
+        imgEl.alt = row.dataset.title ?? '';
+      }
+    };
+
+    triggers.forEach((row) => {
+      row.onmouseenter = () => activate(row);
+      row.onfocus = () => activate(row);
+    });
+  }
+
+  document.addEventListener('astro:page-load', bindWorkPreview);
+</script>

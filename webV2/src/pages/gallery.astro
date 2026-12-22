@@ -1,0 +1,90 @@
+---
+import BaseLayout from '@/layouts/BaseLayout.astro';
+
+interface GalleryPlate {
+  src: string;
+  alt: string;
+  orientation: 'landscape' | 'portrait';
+}
+
+const plates: GalleryPlate[] = [
+  {
+    src: '/media/gallery-01-landscape.svg',
+    alt: 'Plate 01: 径向几何与网格分割研究',
+    orientation: 'landscape',
+  },
+  {
+    src: '/media/gallery-02-portrait.svg',
+    alt: 'Plate 02: 520px 竖图版式比例研究',
+    orientation: 'portrait',
+  },
+  {
+    src: '/media/gallery-03-landscape.svg',
+    alt: 'Plate 03: 三联式信息结构与焦点圆环研究',
+    orientation: 'landscape',
+  },
+  {
+    src: '/media/gallery-04-portrait.svg',
+    alt: 'Plate 04: 刻度盘与节奏线稿研究',
+    orientation: 'portrait',
+  },
+];
+---
+
+<BaseLayout title="画廊 / Gallery" description="参考 ped.ro/shooting 的 688px 极简单栏视觉流。">
+  <section class="wrap-gallery gallery-page">
+    <header class="gallery-header">
+      <h1 class="gallery-title">Gallery</h1>
+      <p class="gallery-intro">
+        参考 <code>ped.ro/shooting</code> 的单栏视觉切片流：横图铺满 688px 主栏，竖图居中收束至 520px，零边框、零圆角、无弹窗打扰，让界面与摄影研究安静地顺次展开。
+      </p>
+    </header>
+
+    <div class="pedro-feed">
+      {
+        plates.map((plate, index) => (
+          <figure class:list={['pedro-item', { 'is-portrait': plate.orientation === 'portrait' }]}>
+            <img
+              src={plate.src}
+              alt={plate.alt}
+              loading={index === 0 ? 'eager' : 'lazy'}
+            />
+          </figure>
+        ))
+      }
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .gallery-page {
+    padding-top: clamp(28px, 5vw, 64px);
+  }
+
+  .gallery-header {
+    margin-bottom: 36px;
+  }
+
+  .gallery-title {
+    margin: 0 0 14px;
+    font-family: var(--font-serif);
+    font-size: clamp(2.4rem, 4.5vw, 3.4rem);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .gallery-intro {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--muted);
+    line-height: 1.65;
+    text-wrap: balance;
+  }
+
+  .gallery-intro code {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+    color: var(--ink);
+  }
+</style>
